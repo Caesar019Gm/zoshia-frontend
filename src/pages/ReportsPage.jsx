@@ -1,0 +1,373 @@
+// src/pages/ReportsPage.jsx
+import React, { useEffect, useState } from 'react';
+import apiClient from '../api/client';
+
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleString('es-MX', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatCurrencyMXN(cents) {
+  const value = (cents || 0) / 100;
+  return `$${value.toFixed(2)} MXN`;
+}
+
+export default function ReportsPage() {
+  // filtros
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('all');
+
+  // data
+  const [sales, setSales] = useState([]);
+  const [stats, setStats] = useState(null);
+
+  // estados UI
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  // plan
+  const [plan, setPlan] = useState(null);
+  const [planLoading, setPlanLoading] = useState(true);
+  const isPro = plan === 'pro' || plan === 'premium';
+
+  // export
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const loadBillingStatus = async () => {
+    try {
+      setPlanLoading(true);
+      const res = await apiClient.get('/billing/status');
+      setPlan(res.data.plan); // basic | pro | premium
+    } catch (err) {
+      console.error('No se pudo cargar el plan', err);
+      setPlan(null);
+    } finally {
+      setPlanLoading(false);
+    }
+  };
+
+  const loadSales = async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const params = {};
+      if (from) params.from = from;
+      if (to) params.to = to;
+      if (paymentMethod !== 'all') params.paymentMethod = paymentMethod;
+
+      const res = await apiClient.get('/sales', { params });
+
+      setSales(res.data.items || []);
+      setStats(res.data.stats || null);
+    } catch (err) {
+      console.error('Error cargando reportes:', err);
+      setError('No se pudieron cargar los reportes de ventas.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDownloadExcel = async () => {
+    try {
+      setExporting(true);
+      setExportError('');
+
+      // mandamos los mismos filtros al export
+      const params = {};
+      if (from) params.from = from;
+      if (to) params.to = to;
+      if (paymentMethod !== 'all') params.paymentMethod = paymentMethod;
+
+      const res = await apiClient.get('/reports/sales/export.xlsx', {
+        responseType: 'blob',
+        params,
+      });
+
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement('a');
+      a.href = url;
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.download = `ventas_${stamp}.xlsx`;
+
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Error exportando Excel:', err);
+
+      const status = err?.response?.status;
+      const msg = err?.response?.data?.message;
+
+      if (status === 403) {
+        setExportError(msg || 'Exportar Excel es una función de Plan Pro.');
+      } else if (status === 402) {
+        setExportError(msg || 'Necesitas contratar un plan para usar esta función.');
+      } else {
+        setExportError('No se pudo exportar. Intenta de nuevo.');
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSales();
+    loadBillingStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="page-wrap">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
+          alignItems: 'flex-start',
+        }}
+      >
+        <div>
+          <h1 className="page-title">Reportes de ventas</h1>
+          <p className="page-subtitle">
+            Resumen de ingresos y detalle de pagos registrados.
+          </p>
+
+          <p style={{ marginTop: 6, fontSize: 12, color: '#9ca3af' }}>
+            Plan actual:{' '}
+            <strong>
+              {planLoading ? 'Cargando…' : (plan || '—')}
+            </strong>
+          </p>
+        </div>
+
+        {/* Botón principal (SaaS) */}
+        <button
+  onClick={isPro ? handleDownloadExcel : undefined}
+  disabled={planLoading || !isPro || exporting}
+  className={`excel-btn ${!isPro ? 'excel-locked' : ''}`}
+  title={!isPro ? 'Disponible en Plan Pro' : 'Exportar a Excel'}
+>
+  <span className="excel-icon">⬇️</span>
+  {exporting ? 'Generando Excel…' : 'Exportar Excel'}
+  {!isPro && <span className="excel-badge">PRO</span>}
+  {!isPro && <span className="excel-lock">🔒</span>}
+</button>
+
+      </div>
+
+      {exportError && (
+        <div
+          className="card"
+          style={{ marginTop: 12, border: '1px solid rgba(239,68,68,.35)' }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <div style={{ color: '#fecaca', fontSize: 14 }}>
+              <strong>Exportación bloqueada:</strong> {exportError}
+            </div>
+
+            <button
+              className="secondary-btn"
+              onClick={() => (window.location.href = '/billing')}
+            >
+              Ver planes
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Filtros */}
+      <div className="card" style={{ marginTop: 16 }}>
+        <h2>Filtros</h2>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadSales();
+          }}
+          className="form-grid"
+          style={{ marginTop: 12 }}
+        >
+          <label>
+            Desde
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </label>
+
+          <label>
+            Hasta
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+
+          <label>
+            Método de pago
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+            >
+              <option value="all">Todos</option>
+              <option value="cash">Efectivo</option>
+              <option value="transfer">Transferencia</option>
+              <option value="card">Tarjeta (Stripe)</option>
+            </select>
+          </label>
+
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            <button type="submit" className="primary-btn">
+              Aplicar filtros
+            </button>
+
+            {/* Botón extra (también bloqueado por plan) */}
+            <button
+              type="button"
+              onClick={isPro ? handleDownloadExcel : undefined}
+              disabled={planLoading || !isPro || exporting}
+              className={`secondary-btn ${!isPro ? 'excel-locked' : ''}`}
+              title={!isPro ? 'Disponible en Pro / Premium' : 'Exportar Excel'}
+            >
+              {exporting ? 'Exportando…' : (isPro ? 'Excel' : 'Excel (Pro)')}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Stats */}
+      {stats && (
+        <div
+          className="card"
+          style={{
+            marginTop: 16,
+            display: 'grid',
+            gap: 12,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          }}
+        >
+          <div>
+            <h3 style={{ fontSize: 14, color: '#9ca3af' }}>Ventas de hoy</h3>
+            <p style={{ fontSize: 20, fontWeight: 600 }}>
+              {formatCurrencyMXN(stats.todayTotalCents)}
+            </p>
+          </div>
+
+          <div>
+            <h3 style={{ fontSize: 14, color: '#9ca3af' }}>Ventas este mes</h3>
+            <p style={{ fontSize: 20, fontWeight: 600 }}>
+              {formatCurrencyMXN(stats.monthTotalCents)}
+            </p>
+          </div>
+
+          <div>
+            <h3 style={{ fontSize: 14, color: '#9ca3af' }}>Pagos totales</h3>
+            <p style={{ fontSize: 20, fontWeight: 600 }}>
+              {stats.totalSales || 0}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Estado de carga / error */}
+      {loading && (
+        <div className="card" style={{ marginTop: 16 }}>
+          Cargando ventas…
+        </div>
+      )}
+
+      {error && (
+        <div className="card" style={{ marginTop: 16, color: '#fecaca', fontSize: 14 }}>
+          {error}
+        </div>
+      )}
+
+      {/* Tabla de ventas */}
+      {!loading && sales.length > 0 && (
+        <div className="card" style={{ marginTop: 16, marginBottom: 24 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <h2>Detalle de ventas</h2>
+
+            {/* Botón dentro del card (también bloqueado por plan) */}
+            <button
+              onClick={isPro ? handleDownloadExcel : undefined}
+              disabled={planLoading || !isPro || exporting}
+              className={`secondary-btn ${!isPro ? 'excel-locked' : ''}`}
+              title={!isPro ? 'Disponible en Pro / Premium' : 'Exportar Excel'}
+            >
+              {exporting ? 'Generando…' : (isPro ? 'Exportar Excel' : 'Exportar Excel (Pro)')}
+            </button>
+          </div>
+
+          <div className="table-wrapper" style={{ marginTop: 12 }}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th>
+                  <th>Miembro</th>
+                  <th>Plan</th>
+                  <th>Método</th>
+                  <th>Monto</th>
+                  <th>Notas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((s) => (
+                  <tr key={s.id}>
+                    <td>{formatDateTime(s.createdAt)}</td>
+                    <td>{s.memberName || '—'}</td>
+                    <td>{s.planName || '—'}</td>
+                    <td>{s.paymentMethod}</td>
+                    <td>{formatCurrencyMXN(s.amountCents)}</td>
+                    <td>{s.notes || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p style={{ marginTop: 10, fontSize: 12, color: '#9ca3af' }}>
+            Tip: Exportar Excel está pensado como gancho de <strong>Plan Pro</strong>.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && sales.length === 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          Aún no hay ventas registradas con estos filtros.
+        </div>
+      )}
+    </div>
+  );
+}
