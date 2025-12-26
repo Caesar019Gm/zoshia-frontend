@@ -1,5 +1,5 @@
 // src/pages/ScanCheckinPage.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import apiClient from "../api/client";
 import { Scanner } from "@yudiel/react-qr-scanner";
 
@@ -17,6 +17,7 @@ function resolvePhotoUrl(url) {
 function formatDateOnly(isoOrDate) {
   if (!isoOrDate) return "—";
   const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("es-MX", {
     year: "numeric",
     month: "2-digit",
@@ -57,11 +58,8 @@ function beep({
   };
 
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
-
   const start = ctx.currentTime + 0.02;
-  for (let i = 0; i < times; i++) {
-    playOnce(start + i * (duration + gap));
-  }
+  for (let i = 0; i < times; i++) playOnce(start + i * (duration + gap));
 }
 
 export default function ScanCheckinPage() {
@@ -73,6 +71,9 @@ export default function ScanCheckinPage() {
   const lastTokenRef = useRef("");
   const lastTsRef = useRef(0);
 
+  // heurística de “scanner teclado” (para no procesar texto humano normal)
+  const keyBurst = useRef({ startedAt: 0, lastAt: 0, count: 0 });
+
   // timer para auto-hide
   const hideTimerRef = useRef(null);
 
@@ -80,144 +81,180 @@ export default function ScanCheckinPage() {
   const AUTO_WARN_MS = 4500;
   const AUTO_ERR_MS = 5500;
 
-  const setStatusAuto = (payload, ms) => {
+  const setStatusAuto = useCallback((payload, ms) => {
     setStatus(payload);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => setStatus(null), ms);
-  };
+  }, []);
 
-  async function sendCheckin(token) {
-    const value = String(token || "").trim();
-    if (!value || sending) return;
+  // cleanup timers al desmontar
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    };
+  }, []);
 
-    // anti-repetición 2s (cámara y a veces lector)
-    const now = Date.now();
-    if (value === lastTokenRef.current && now - lastTsRef.current < 2000) return;
-    lastTokenRef.current = value;
-    lastTsRef.current = now;
+  const sendCheckin = useCallback(
+    async (token) => {
+      const value = String(token || "").trim();
+      if (!value || sending) return;
 
-    setSending(true);
-    setStatus(null);
+      // anti-repetición 2s (cámara y a veces lector)
+      const now = Date.now();
+      if (value === lastTokenRef.current && now - lastTsRef.current < 2000) return;
+      lastTokenRef.current = value;
+      lastTsRef.current = now;
 
-    try {
-      const res = await apiClient.post("/checkin", { qrToken: value });
-      const data = res.data;
+      setSending(true);
+      setStatus(null);
 
-      setStatusAuto(
-        {
-          type: "ok",
-          title: "ACCESO PERMITIDO",
-          member: data.member || null,
-          info: {
-            membership: data.membership,
-            startDate: data.membershipStartDate,
-            endDate: data.membershipEndDate,
-            daysLeft: data.daysLeft,
-          },
-        },
-        AUTO_OK_MS
-      );
+      try {
+        const res = await apiClient.post("/checkin", { qrToken: value });
+        const data = res.data;
 
-      // ✅ beep OK
-      beep({ times: 1, frequency: 880 });
-    } catch (err) {
-      console.error(err);
-      const code = err?.response?.data?.error;
-
-      if (code === "already_checked_in_today") {
         setStatusAuto(
           {
-            type: "warning",
-            title: "YA REGISTRADO HOY",
-            message: "Este miembro ya registró una entrada el día de hoy.",
+            type: "ok",
+            title: "ACCESO PERMITIDO",
+            member: data.member || null,
+            info: {
+              membership: data.membership,
+              startDate: data.membershipStartDate,
+              endDate: data.membershipEndDate,
+              daysLeft: data.daysLeft,
+            },
           },
-          AUTO_WARN_MS
+          AUTO_OK_MS
         );
-        // ✅ beep warning
-        beep({ times: 2, frequency: 740 });
-      } else if (code === "no_active_membership") {
-        setStatusAuto(
-          {
-            type: "error",
-            title: "SIN MEMBRESÍA ACTIVA",
-            message: "El miembro no tiene una membresía activa.",
-          },
-          AUTO_ERR_MS
-        );
-        beep({ times: 1, frequency: 220, duration: 0.14 });
-      } else if (code === "membership_expired") {
-        setStatusAuto(
-          {
-            type: "error",
-            title: "MEMBRESÍA EXPIRADA",
-            message: "La membresía de este miembro ya expiró.",
-          },
-          AUTO_ERR_MS
-        );
-        beep({ times: 1, frequency: 220, duration: 0.14 });
-      } else if (code === "no_remaining_sessions") {
-        setStatusAuto(
-          {
-            type: "error",
-            title: "SIN SESIONES",
-            message: "Esta membresía ya no tiene sesiones disponibles.",
-          },
-          AUTO_ERR_MS
-        );
-        beep({ times: 1, frequency: 220, duration: 0.14 });
-      } else if (code === "member_not_found_or_inactive") {
-        setStatusAuto(
-          {
-            type: "error",
-            title: "MIEMBRO NO VÁLIDO",
-            message: "Miembro no encontrado o inactivo para este gimnasio.",
-          },
-          AUTO_ERR_MS
-        );
-        beep({ times: 1, frequency: 220, duration: 0.14 });
-      } else {
-        setStatusAuto(
-          {
-            type: "error",
-            title: "ERROR",
-            message: "No se pudo registrar el check-in desde el QR.",
-          },
-          AUTO_ERR_MS
-        );
-        beep({ times: 1, frequency: 220, duration: 0.14 });
+
+        beep({ times: 1, frequency: 880 });
+      } catch (err) {
+        console.error(err);
+        const code = err?.response?.data?.error;
+
+        if (code === "already_checked_in_today") {
+          setStatusAuto(
+            {
+              type: "warning",
+              title: "YA REGISTRADO HOY",
+              message: "Este miembro ya registró una entrada el día de hoy.",
+            },
+            AUTO_WARN_MS
+          );
+          beep({ times: 2, frequency: 740 });
+        } else if (code === "no_active_membership") {
+          setStatusAuto(
+            {
+              type: "error",
+              title: "SIN MEMBRESÍA ACTIVA",
+              message: "El miembro no tiene una membresía activa.",
+            },
+            AUTO_ERR_MS
+          );
+          beep({ times: 1, frequency: 220, duration: 0.14 });
+        } else if (code === "no_remaining_sessions") {
+          setStatusAuto(
+            {
+              type: "error",
+              title: "SIN SESIONES",
+              message: "Esta membresía ya no tiene sesiones disponibles.",
+            },
+            AUTO_ERR_MS
+          );
+          beep({ times: 1, frequency: 220, duration: 0.14 });
+        } else if (code === "member_not_found_or_inactive") {
+          setStatusAuto(
+            {
+              type: "error",
+              title: "MIEMBRO NO VÁLIDO",
+              message: "Miembro no encontrado o inactivo para este gimnasio.",
+            },
+            AUTO_ERR_MS
+          );
+          beep({ times: 1, frequency: 220, duration: 0.14 });
+        } else {
+          setStatusAuto(
+            {
+              type: "error",
+              title: "ERROR",
+              message: "No se pudo registrar el check-in desde el QR.",
+            },
+            AUTO_ERR_MS
+          );
+          beep({ times: 1, frequency: 220, duration: 0.14 });
+        }
+      } finally {
+        setSending(false);
       }
-    } finally {
-      setSending(false);
-    }
-  }
+    },
+    [sending, setStatusAuto]
+  );
 
-  // ✅ 1) Lector físico (como teclado)
+  // ✅ 1) Lector físico (como teclado) - con heurística
   useEffect(() => {
     const handleKey = (e) => {
+      // Si el usuario está escribiendo en un input real, no lo interceptamos
+      const t = e.target;
+      const tag = t?.tagName?.toLowerCase();
+      const isTypingField =
+        tag === "input" || tag === "textarea" || t?.isContentEditable;
+
+      // Si hay inputs reales en pantalla, mejor no capturar.
+      // (En esta página casi no aplica, pero te ahorra bugs si cambias layout)
+      if (isTypingField) return;
+
+      const now = Date.now();
+
       // el lector manda caracteres + Enter al final
       if (e.key === "Enter") {
         const token = buffer.current.replace(/\r?\n/g, "");
         buffer.current = "";
-        if (token) sendCheckin(token);
+
+        // validación “scanner-like”: burst rápido o token largo
+        const burst = keyBurst.current;
+        const elapsed = burst.startedAt ? now - burst.startedAt : 9999;
+        const looksLikeScanner =
+          (burst.count >= 8 && elapsed <= 250) || token.length >= 16;
+
+        keyBurst.current = { startedAt: 0, lastAt: 0, count: 0 };
+
+        if (token && looksLikeScanner) sendCheckin(token);
         return;
       }
 
       // solo acumulamos caracteres imprimibles
       if (e.key.length === 1) {
-        buffer.current += e.key;
+        // iniciar / actualizar burst
+        const burst = keyBurst.current;
+        const idle = burst.lastAt ? now - burst.lastAt : 9999;
+
+        if (!burst.startedAt || idle > 120) {
+          keyBurst.current = { startedAt: now, lastAt: now, count: 1 };
+          buffer.current = e.key; // reinicia buffer
+        } else {
+          keyBurst.current = {
+            startedAt: burst.startedAt,
+            lastAt: now,
+            count: burst.count + 1,
+          };
+          buffer.current += e.key;
+        }
       }
     };
 
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, []); // montar 1 vez
+  }, [sendCheckin]);
 
   // ✅ 2) Escaneo con cámara
-  async function handleCameraScan(results) {
-    if (!results || results.length === 0) return;
-    const value = results[0].rawValue;
-    await sendCheckin(value);
-  }
+  const handleCameraScan = useCallback(
+    (results) => {
+      if (!results || results.length === 0) return;
+      const value = results[0]?.rawValue;
+      if (value) sendCheckin(value);
+    },
+    [sendCheckin]
+  );
 
   const panelBg =
     status?.type === "ok"
@@ -241,11 +278,12 @@ export default function ScanCheckinPage() {
       </p>
 
       <div className="card" style={{ marginTop: 16 }}>
-        {/* Cámara */}
         <div style={{ width: "100%", maxWidth: 480, margin: "0 auto" }}>
           <Scanner
             onScan={handleCameraScan}
             scanDelay={800}
+            // si está enviando, no quieras que la cámara dispare más callbacks
+            paused={sending}
             components={{ audio: true, torch: true }}
             styles={{
               container: { width: "100%" },
@@ -253,18 +291,6 @@ export default function ScanCheckinPage() {
             }}
           />
         </div>
-
-        {/* Input fantasma (foco) */}
-        <input
-          autoFocus
-          style={{
-            position: "absolute",
-            opacity: 0,
-            pointerEvents: "none",
-            height: 0,
-            width: 0,
-          }}
-        />
 
         {sending && <p style={{ marginTop: 12 }}>Enviando check-in…</p>}
 
@@ -288,7 +314,6 @@ export default function ScanCheckinPage() {
                   : "ACCESO DENEGADO")}
             </div>
 
-            {/* Header miembro SOLO cuando es OK */}
             {status.type === "ok" && (
               <div
                 style={{
@@ -298,7 +323,6 @@ export default function ScanCheckinPage() {
                   gap: 12,
                 }}
               >
-                {/* Foto */}
                 {status.member?.photoUrl ? (
                   <img
                     src={resolvePhotoUrl(status.member.photoUrl)}
@@ -335,16 +359,11 @@ export default function ScanCheckinPage() {
                   </div>
                 )}
 
-                {/* Nombre */}
                 <div style={{ lineHeight: 1.15 }}>
-                  <div
-                    style={{ fontSize: 18, fontWeight: 900, color: "#fff" }}
-                  >
+                  <div style={{ fontSize: 18, fontWeight: 900, color: "#fff" }}>
                     {status.member?.fullName ? status.member.fullName : "Miembro"}
                   </div>
-                  <div
-                    style={{ fontSize: 12, color: "rgba(255,255,255,0.75)" }}
-                  >
+                  <div style={{ fontSize: 12, color: "rgba(255,255,255,0.75)" }}>
                     {status.member?.fullName
                       ? "Datos del miembro habilitados"
                       : "Mejora a Premium para ver nombre y foto"}
@@ -353,7 +372,6 @@ export default function ScanCheckinPage() {
               </div>
             )}
 
-            {/* Info OK */}
             {status.type === "ok" && status.info && (
               <div style={{ marginTop: 8, fontSize: 14, color: "#e5e7eb" }}>
                 <div>
@@ -370,15 +388,13 @@ export default function ScanCheckinPage() {
                 </div>
                 <div>
                   <b>Faltan:</b>{" "}
-                  {status.info.daysLeft === null ||
-                  status.info.daysLeft === undefined
+                  {status.info.daysLeft === null || status.info.daysLeft === undefined
                     ? "—"
                     : `${status.info.daysLeft} día(s)`}
                 </div>
               </div>
             )}
 
-            {/* Mensaje WARNING/ERROR */}
             {status.message && (
               <div style={{ marginTop: 8, fontSize: 14, color: "#fff" }}>
                 {status.message}

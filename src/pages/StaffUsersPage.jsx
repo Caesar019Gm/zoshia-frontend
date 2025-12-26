@@ -1,39 +1,60 @@
 // src/pages/StaffUsersPage.jsx
-import React, { useEffect, useState } from 'react';
-import apiClient from '../api/client';
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import apiClient from "../api/client";
+
+function isValidEmail(email) {
+  // simple y suficiente para frontend
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim());
+}
 
 export default function StaffUsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+
+  // error general (API)
+  const [error, setError] = useState("");
+
+  // errores por campo (UX pro)
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const [form, setForm] = useState({
-    fullName: '',
-    email: '',
-    password: '',
-    role: 'staff', // 🔹 siempre staff
+    fullName: "",
+    email: "",
+    password: "",
+    role: "staff", // fijo
   });
+
+  const lastFetchIdRef = useRef(0);
 
   // =========================
   // Cargar usuarios al entrar
   // =========================
   const fetchUsers = async () => {
+    const fetchId = ++lastFetchIdRef.current;
     try {
       setLoading(true);
-      setError('');
-      const res = await apiClient.get('/staff-users');
-      setUsers(res.data);
+      setError("");
+
+      const res = await apiClient.get("/staff-users");
+
+      if (fetchId !== lastFetchIdRef.current) return;
+      setUsers(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error('Error fetching staff users:', err);
-      setError('No se pudieron cargar los usuarios.');
+      if (fetchId !== lastFetchIdRef.current) return;
+      console.error("Error fetching staff users:", err);
+      setError("No se pudieron cargar los usuarios.");
+      setUsers([]);
     } finally {
-      setLoading(false);
+      if (fetchId === lastFetchIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchUsers();
+    return () => {
+      lastFetchIdRef.current += 1; // invalida respuestas tardías
+    };
   }, []);
 
   // =========================
@@ -42,61 +63,107 @@ export default function StaffUsersPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    setError("");
   };
+
+  const validateForm = () => {
+    const fe = {};
+    const fullName = form.fullName.trim();
+    const email = form.email.trim();
+    const password = form.password;
+
+    if (!fullName) fe.fullName = "Escribe el nombre completo.";
+    if (!email) fe.email = "Escribe un email.";
+    else if (!isValidEmail(email)) fe.email = "Email inválido.";
+    if (!password) fe.password = "Escribe una contraseña.";
+    else if (String(password).length < 8) fe.password = "Mínimo 8 caracteres.";
+
+    setFieldErrors(fe);
+    return Object.keys(fe).length === 0;
+  };
+
+  const canSubmit = useMemo(() => {
+    return (
+      form.fullName.trim().length > 0 &&
+      form.email.trim().length > 0 &&
+      form.password.length > 0 &&
+      !saving
+    );
+  }, [form.fullName, form.email, form.password, saving]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.fullName.trim() || !form.email.trim() || !form.password) return;
+    if (saving) return;
+
+    if (!validateForm()) return;
 
     try {
       setSaving(true);
-      setError('');
+      setError("");
 
-      await apiClient.post('/staff-users', {
+      await apiClient.post("/staff-users", {
         fullName: form.fullName.trim(),
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
         password: form.password,
-        role: 'staff', // 🔹 ignoramos lo que venga del form, siempre staff
+        role: "staff",
       });
 
       // limpiar formulario
       setForm({
-        fullName: '',
-        email: '',
-        password: '',
-        role: 'staff',
+        fullName: "",
+        email: "",
+        password: "",
+        role: "staff",
       });
+      setFieldErrors({});
 
       // recargar tabla
       await fetchUsers();
     } catch (err) {
-      console.error('Error creating staff user:', err.response?.data || err);
+      console.error("Error creating staff user:", err.response?.data || err);
       const apiError = err.response?.data?.error;
 
-      if (apiError === 'email_already_exists') {
-        setError('Ese email ya está registrado.');
-      } else if (apiError === 'staff_limit_reached') {
-        setError('Has alcanzado el máximo de usuarios de staff que permite tu plan.');
+      if (apiError === "email_already_exists") {
+        setFieldErrors((p) => ({ ...p, email: "Ese email ya está registrado." }));
+      } else if (apiError === "staff_limit_reached") {
+        setError("Has alcanzado el máximo de usuarios de staff que permite tu plan.");
       } else {
-        setError('No se pudo crear el usuario.');
+        setError("No se pudo crear el usuario.");
       }
     } finally {
       setSaving(false);
     }
   };
 
+  // estilos dark premium para inputs/select (evita “blanco feo”)
+  const inputDarkStyle = {
+    background: "rgba(17, 24, 39, 0.55)",
+    border: "1px solid rgba(148,163,184,0.25)",
+    color: "rgba(255,255,255,0.92)",
+    borderRadius: 12,
+    padding: "10px 12px",
+    outline: "none",
+  };
+
+  const helpStyle = {
+    marginTop: 6,
+    fontSize: 12,
+    color: "#9ca3af",
+  };
+
+  const errTextStyle = {
+    marginTop: 6,
+    fontSize: 12,
+    color: "#fecaca",
+  };
+
   return (
     <div>
       <h1 className="page-title">Usuarios del staff</h1>
-      <p className="page-subtitle">
-        Gestiona quién puede usar el sistema en tu dojo.
-      </p>
+      <p className="page-subtitle">Gestiona quién puede usar el sistema en tu dojo.</p>
 
-      {error && (
-        <p style={{ marginTop: 8, color: '#fecaca' }}>
-          {error}
-        </p>
-      )}
+      {error && <p style={{ marginTop: 8, color: "#fecaca" }}>{error}</p>}
 
       {/* FORMULARIO NUEVO USUARIO */}
       <div className="card" style={{ marginTop: 16 }}>
@@ -111,7 +178,14 @@ export default function StaffUsersPage() {
               value={form.fullName}
               onChange={handleChange}
               placeholder="Nombre completo"
+              style={inputDarkStyle}
+              autoComplete="name"
             />
+            {fieldErrors.fullName ? (
+              <div style={errTextStyle}>{fieldErrors.fullName}</div>
+            ) : (
+              <div style={helpStyle}>Ej: Juan Pérez</div>
+            )}
           </div>
 
           <div className="form-field">
@@ -122,7 +196,14 @@ export default function StaffUsersPage() {
               value={form.email}
               onChange={handleChange}
               placeholder="email@ejemplo.com"
+              style={inputDarkStyle}
+              autoComplete="email"
             />
+            {fieldErrors.email ? (
+              <div style={errTextStyle}>{fieldErrors.email}</div>
+            ) : (
+              <div style={helpStyle}>Se usará para iniciar sesión.</div>
+            )}
           </div>
 
           <div className="form-field">
@@ -133,28 +214,50 @@ export default function StaffUsersPage() {
               value={form.password}
               onChange={handleChange}
               placeholder="Contraseña"
+              style={inputDarkStyle}
+              autoComplete="new-password"
             />
+            {fieldErrors.password ? (
+              <div style={errTextStyle}>{fieldErrors.password}</div>
+            ) : (
+              <div style={helpStyle}>Mínimo 8 caracteres.</div>
+            )}
           </div>
 
-          {/* 🔒 Rol fijo a staff; sin opción de owner */}
+          {/* 🔒 Rol fijo */}
           <div className="form-field">
             <label>Rol</label>
             <select
               name="role"
               value={form.role}
               onChange={handleChange}
-              disabled // opcional: lo dejamos deshabilitado para que se vea fijo
+              disabled
+              style={{
+                ...inputDarkStyle,
+                cursor: "not-allowed",
+                opacity: 0.9,
+              }}
             >
               <option value="staff">Staff</option>
             </select>
-            <small style={{ fontSize: 12, color: '#9ca3af' }}>
-              Por seguridad, solo puede crearse personal de tipo <strong>staff</strong>.
+            <small style={{ fontSize: 12, color: "#9ca3af" }}>
+              Por seguridad, solo puede crearse personal de tipo{" "}
+              <strong>staff</strong>.
             </small>
           </div>
 
           <div className="form-actions">
-            <button type="submit" disabled={saving}>
-              {saving ? 'Creando...' : 'Crear usuario'}
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="primary-btn"
+              style={{
+                opacity: !canSubmit ? 0.75 : 1,
+                cursor: !canSubmit ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {saving ? "Creando..." : "Crear usuario"}
             </button>
           </div>
         </form>
@@ -162,180 +265,144 @@ export default function StaffUsersPage() {
 
       {/* TABLA DE USUARIOS */}
       <div className="card" style={{ marginTop: 24 }}>
-  <h2 className="section-title">Usuarios registrados</h2>
+        <h2 className="section-title">Usuarios registrados</h2>
 
         {loading ? (
-    <p>Cargando usuarios...</p>
-  ) : users.length === 0 ? (
-    <p>No hay usuarios registrados.</p>
-  ) : (
-         <table
-        style={{
-          width: "100%",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-          minWidth: 720, // 👈 evita que se aplaste y se “pegue” el texto
-        }}
-      >
-        <thead>
-          <tr
-            style={{
-              background: "rgba(255,255,255,0.06)",
-            }}
-          >
-            <th
+          <p>Cargando usuarios...</p>
+        ) : users.length === 0 ? (
+          <p>No hay usuarios registrados.</p>
+        ) : (
+          <div className="table-wrapper" style={{ marginTop: 10 }}>
+            <table
               style={{
-                textAlign: "left",
-                padding: "12px 14px",
-                fontWeight: 700,
-                color: "#e5e7eb",
-                borderBottom: "1px solid rgba(255,255,255,0.10)",
-                position: "sticky",
-                top: 0,
+                width: "100%",
+                borderCollapse: "separate",
+                borderSpacing: 0,
+                minWidth: 720,
               }}
             >
-              Nombre
-            </th>
-            <th
-              style={{
-                textAlign: "left",
-                padding: "12px 14px",
-                fontWeight: 700,
-                color: "#e5e7eb",
-                borderBottom: "1px solid rgba(255,255,255,0.10)",
-                position: "sticky",
-                top: 0,
-              }}
-            >
-              Email
-            </th>
-            <th
-              style={{
-                textAlign: "left",
-                padding: "12px 14px",
-                fontWeight: 700,
-                color: "#e5e7eb",
-                borderBottom: "1px solid rgba(255,255,255,0.10)",
-                width: 120,
-                position: "sticky",
-                top: 0,
-              }}
-            >
-              Rol
-            </th>
-            <th
-              style={{
-                textAlign: "left",
-                padding: "12px 14px",
-                fontWeight: 700,
-                color: "#e5e7eb",
-                borderBottom: "1px solid rgba(255,255,255,0.10)",
-                width: 140,
-                position: "sticky",
-                top: 0,
-              }}
-            >
-              Creado
-            </th>
-          </tr>
-        </thead>
+              <thead>
+                <tr style={{ background: "rgba(255,255,255,0.06)" }}>
+                  {["Nombre", "Email", "Rol", "Creado"].map((h) => (
+                    <th
+                      key={h}
+                      style={{
+                        textAlign: "left",
+                        padding: "12px 14px",
+                        fontWeight: 700,
+                        color: "#e5e7eb",
+                        borderBottom: "1px solid rgba(255,255,255,0.10)",
+                        position: "sticky",
+                        top: 0,
+                        zIndex: 1,
+                      }}
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
 
-        <tbody>
-          {users.map((u, idx) => {
-            const fullName = u.full_name || u.fullName || "—";
-            const createdRaw = u.created_at || u.createdAt;
-            const createdStr = createdRaw
-              ? new Date(createdRaw).toLocaleDateString("es-MX")
-              : "—";
+              <tbody>
+                {users.map((u, idx) => {
+                  const fullName = u.full_name || u.fullName || "—";
+                  const createdRaw = u.created_at || u.createdAt;
+                  const createdStr = createdRaw
+                    ? new Date(createdRaw).toLocaleDateString("es-MX")
+                    : "—";
 
-            return (
-              <tr
-                key={u.id}
-                style={{
-                  background:
-                    idx % 2 === 0
-                      ? "rgba(255,255,255,0.02)"
-                      : "rgba(255,255,255,0.04)",
-                  transition: "background 160ms ease",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "rgba(255,255,255,0.07)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background =
-                    idx % 2 === 0
-                      ? "rgba(255,255,255,0.02)"
-                      : "rgba(255,255,255,0.04)";
-                }}
-              >
-                <td
-                  style={{
-                    padding: "12px 14px",
-                    borderBottom: "1px solid rgba(255,255,255,0.06)",
-                    color: "#f3f4f6",
-                    fontWeight: 600,
-                  }}
-                >
-                  {fullName}
-                </td>
+                  const role = u.role || "staff";
 
-                <td
-                  style={{
-                    padding: "12px 14px",
-                    borderBottom: "1px solid rgba(255,255,255,0.06)",
-                    color: "#e5e7eb",
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                    fontSize: 13,
-                  }}
-                >
-                  {u.email}
-                </td>
+                  return (
+                    <tr
+                      key={u.id}
+                      style={{
+                        background:
+                          idx % 2 === 0
+                            ? "rgba(255,255,255,0.02)"
+                            : "rgba(255,255,255,0.04)",
+                        transition: "background 160ms ease",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = "rgba(255,255,255,0.07)";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background =
+                          idx % 2 === 0
+                            ? "rgba(255,255,255,0.02)"
+                            : "rgba(255,255,255,0.04)";
+                      }}
+                    >
+                      <td
+                        style={{
+                          padding: "12px 14px",
+                          borderBottom: "1px solid rgba(255,255,255,0.06)",
+                          color: "#f3f4f6",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {fullName}
+                      </td>
 
-                <td
-                  style={{
-                    padding: "12px 14px",
-                    borderBottom: "1px solid rgba(255,255,255,0.06)",
-                  }}
-                >
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      padding: "4px 10px",
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: 0.2,
-                      background:
-                        u.role === "owner"
-                          ? "rgba(34,197,94,0.15)"
-                          : "rgba(59,130,246,0.15)",
-                      color: u.role === "owner" ? "#86efac" : "#93c5fd",
-                      border:
-                        u.role === "owner"
-                          ? "1px solid rgba(34,197,94,0.25)"
-                          : "1px solid rgba(59,130,246,0.25)",
-                    }}
-                  >
-                    {u.role}
-                  </span>
-                </td>
+                      <td
+                        style={{
+                          padding: "12px 14px",
+                          borderBottom: "1px solid rgba(255,255,255,0.06)",
+                          color: "#e5e7eb",
+                          fontFamily:
+                            "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                          fontSize: 13,
+                        }}
+                      >
+                        {u.email || "—"}
+                      </td>
 
-                <td
-                  style={{
-                    padding: "12px 14px",
-                    borderBottom: "1px solid rgba(255,255,255,0.06)",
-                    color: "#d1d5db",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {createdStr}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                      <td
+                        style={{
+                          padding: "12px 14px",
+                          borderBottom: "1px solid rgba(255,255,255,0.06)",
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            padding: "4px 10px",
+                            borderRadius: 999,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            letterSpacing: 0.2,
+                            background:
+                              role === "owner"
+                                ? "rgba(34,197,94,0.15)"
+                                : "rgba(59,130,246,0.15)",
+                            color: role === "owner" ? "#86efac" : "#93c5fd",
+                            border:
+                              role === "owner"
+                                ? "1px solid rgba(34,197,94,0.25)"
+                                : "1px solid rgba(59,130,246,0.25)",
+                          }}
+                        >
+                          {role}
+                        </span>
+                      </td>
+
+                      <td
+                        style={{
+                          padding: "12px 14px",
+                          borderBottom: "1px solid rgba(255,255,255,0.06)",
+                          color: "#d1d5db",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {createdStr}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

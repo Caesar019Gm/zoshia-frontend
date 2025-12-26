@@ -1,13 +1,15 @@
 // src/pages/LoginPage.jsx
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import logo from "../assets/zoshia-logo.png";
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('owner@test.com');
-  const [password, setPassword] = useState('');
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -15,111 +17,178 @@ export default function LoginPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
     try {
-      // 👇 login devuelve el user
       const loggedUser = await login(email, password);
 
-      if (loggedUser.role === 'staff') {
-        // staff → directo a escanear QR
-        navigate('/scan-checkin');
-      } else {
-        // owner → dashboard
-        navigate('/dashboard');
-      }
+      if (loggedUser.role === "staff") navigate("/scan-checkin");
+      else navigate("/dashboard");
     } catch (err) {
       console.error(err);
-      setError('Credenciales inválidas');
+      setError("Credenciales inválidas");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: '#020617',
-      color: 'white',
-      fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-    }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        padding: 18,
+        background:
+          "radial-gradient(900px 500px at 20% 20%, rgba(34,197,94,0.14), transparent 60%), radial-gradient(800px 520px at 80% 40%, rgba(59,130,246,0.12), transparent 55%), #020617",
+        color: "white",
+        fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
+    >
       <form
         onSubmit={handleSubmit}
         style={{
-          width: 360,
-          padding: 24,
-          borderRadius: 16,
-          background: '#020617',
-          boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
-          border: '1px solid rgba(148,163,184,0.4)',
+          width: "min(420px, 94vw)",
+          padding: 26,
+          borderRadius: 18,
+          background: "rgba(2, 6, 23, 0.70)",
+          border: "1px solid rgba(148,163,184,0.22)",
+          boxShadow:
+            "0 22px 60px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06)",
+          backdropFilter: "blur(10px)",
         }}
       >
-        <h1 style={{ fontSize: 22, marginBottom: 4 }}>Omenawi Gym POS</h1>
-        <p style={{ color: '#94a3b8', marginBottom: 20 }}>Inicia sesión para entrar al panel.</p>
+        {/* Logo + Brand */}
+        <div style={{ display: "grid", placeItems: "center", marginBottom: 14 }}>
+          <img
+            src={logo}
+            alt="Zoshia Tech"
+            style={{
+              width: 84,
+              height: 84,
+              objectFit: "contain",
+              filter: "drop-shadow(0 10px 22px rgba(0,0,0,0.6))",
+              marginBottom: 10,
+            }}
+          />
 
-        <label style={{ display: 'block', fontSize: 14, marginBottom: 4 }}>Email</label>
+          <div
+            style={{
+              fontSize: 22,
+              fontWeight: 900,
+              letterSpacing: 0.2,
+              lineHeight: 1.1,
+            }}
+          >
+            Zoshia Tech
+          </div>
+
+          <div style={{ color: "#94a3b8", fontSize: 13, marginTop: 6 }}>
+            Inicia sesión para entrar al panel.
+          </div>
+        </div>
+
+        {/* Email */}
+        <label style={{ display: "block", fontSize: 13, marginBottom: 6, color: "#e5e7eb" }}>
+          Email
+        </label>
         <input
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          placeholder="email@ejemplo.com"
+          autoComplete="email"
           style={{
-            width: '100%',
-            padding: '8px 10px',
-            borderRadius: 8,
-            border: '1px solid #1f2937',
-            background: '#020617',
-            color: 'white',
+            width: "100%",
+            padding: "10px 12px",
+            borderRadius: 12,
+            border: "1px solid rgba(148,163,184,0.25)",
+            background: "rgba(15, 23, 42, 0.55)",
+            color: "white",
+            outline: "none",
             marginBottom: 12,
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
           }}
         />
 
-        <label style={{ display: 'block', fontSize: 14, marginBottom: 4 }}>Password</label>
+        {/* Password */}
+        <label style={{ display: "block", fontSize: 13, marginBottom: 6, color: "#e5e7eb" }}>
+          Password
+        </label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          placeholder="Contraseña"
+          autoComplete="current-password"
           style={{
-            width: '100%',
-            padding: '8px 10px',
-            borderRadius: 8,
-            border: '1px solid #1f2937',
-            background: '#020617',
-            color: 'white',
-            marginBottom: 16,
+            width: "100%",
+            padding: "10px 12px",
+            borderRadius: 12,
+            border: "1px solid rgba(148,163,184,0.25)",
+            background: "rgba(15, 23, 42, 0.55)",
+            color: "white",
+            outline: "none",
+            marginBottom: 14,
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
           }}
         />
 
+        {/* Error */}
         {error && (
-          <div style={{
-            background: 'rgba(248,113,113,0.15)',
-            color: '#fecaca',
-            padding: 8,
-            borderRadius: 8,
-            fontSize: 13,
-            marginBottom: 12,
-          }}>
+          <div
+            style={{
+              background: "rgba(248,113,113,0.14)",
+              color: "#fecaca",
+              padding: "10px 12px",
+              borderRadius: 12,
+              fontSize: 13,
+              marginBottom: 12,
+              border: "1px solid rgba(248,113,113,0.22)",
+            }}
+          >
             {error}
           </div>
         )}
 
+        {/* Button */}
         <button
           type="submit"
           disabled={loading}
           style={{
-            width: '100%',
-            padding: '10px 12px',
+            width: "100%",
+            padding: "11px 12px",
             borderRadius: 999,
-            border: 'none',
-            background: loading ? '#4b5563' : '#22c55e',
-            color: '#0b1120',
-            fontWeight: 600,
-            cursor: loading ? 'default' : 'pointer',
-            marginTop: 4,
+            border: "1px solid rgba(34,197,94,0.35)",
+            background: loading
+              ? "rgba(148,163,184,0.25)"
+              : "linear-gradient(180deg, rgba(34,197,94,1) 0%, rgba(16,185,129,1) 100%)",
+            color: "#071018",
+            fontWeight: 900,
+            cursor: loading ? "default" : "pointer",
+            boxShadow: loading
+              ? "none"
+              : "0 14px 30px rgba(34,197,94,0.18)",
+            transition: "transform 120ms ease, filter 120ms ease",
+          }}
+          onMouseEnter={(e) => {
+            if (!loading) e.currentTarget.style.filter = "brightness(1.05)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.filter = "none";
+          }}
+          onMouseDown={(e) => {
+            if (!loading) e.currentTarget.style.transform = "translateY(1px)";
+          }}
+          onMouseUp={(e) => {
+            e.currentTarget.style.transform = "translateY(0px)";
           }}
         >
-          {loading ? 'Entrando…' : 'Entrar'}
+          {loading ? "Entrando…" : "Entrar"}
         </button>
+
+        <div style={{ marginTop: 12, textAlign: "center", color: "rgba(148,163,184,0.9)", fontSize: 12 }}>
+          Powered by <span style={{ color: "#e5e7eb", fontWeight: 700 }}>Zoshia Tech</span>
+        </div>
       </form>
     </div>
   );

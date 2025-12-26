@@ -2,6 +2,7 @@
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import zoshiaLogo from '../assets/zoshia-logo.png';
 
 const ownerMenu = [
   { path: "/dashboard", label: "Dashboard" },
@@ -42,9 +43,18 @@ function Layout({ children }) {
         <div className="sidebar-menu-shell">
         <div className="sidebar-panel">
           <div className="sidebar-brand">
-            <div className="brand-logo">🏋‍♂</div>
+            <div className="brand-logo">
+  <img
+    src={zoshiaLogo}
+    alt="Zoshia"
+    className="brand-logo-img"
+    loading="lazy"
+    draggable="false"
+  />
+</div>
+
             <div>
-              <div className="brand-title">Negocio</div>
+              <div className="brand-title">Zoshia Tech</div>
             </div>
           </div>
 
@@ -78,7 +88,7 @@ function Layout({ children }) {
         </div>
         </div>
       </aside>
-      
+
 
       <main className="main-area">
         <header className="topbar">

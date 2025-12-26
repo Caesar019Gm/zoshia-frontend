@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import apiClient from "../api/client";
 
 function formatCurrencyMXN(cents) {
-  const value = (cents || 0) / 100;
+  const value = (Number(cents) || 0) / 100;
   return new Intl.NumberFormat("es-MX", {
     style: "currency",
     currency: "MXN",
@@ -38,7 +38,8 @@ function formatDateTimeMX(iso) {
 }
 
 function safeText(v) {
-  const s = (v ?? "").toString().trim();
+  if (v === null || v === undefined) return "—";
+  const s = String(v).trim();
   return s ? s : "—";
 }
 
@@ -53,8 +54,7 @@ function extractCashReceived(notes) {
   const n = Number(match[1]);
   if (!Number.isFinite(n)) return null;
 
-  // regresamos CENTAVOS
-  return Math.round(n * 100);
+  return Math.round(n * 100); // cents
 }
 
 export default function TicketPreviewPage() {
@@ -72,25 +72,34 @@ export default function TicketPreviewPage() {
     }
 
     const saleId = Number(idParam);
-    if (!saleId) {
+    if (!Number.isFinite(saleId) || saleId <= 0) {
       setError("saleId inválido.");
       setLoading(false);
       return;
     }
 
+    let alive = true;
+
     (async () => {
       try {
         setLoading(true);
         const resp = await apiClient.get(`/sales/${saleId}`);
+        if (!alive) return;
         setSale(resp.data);
         setError("");
       } catch (err) {
         console.error(err);
+        if (!alive) return;
         setError("No se pudo cargar la venta.");
       } finally {
+        if (!alive) return;
         setLoading(false);
       }
     })();
+
+    return () => {
+      alive = false;
+    };
   }, [searchParams]);
 
   const handlePrint = () => window.print();
@@ -113,17 +122,13 @@ export default function TicketPreviewPage() {
 
   if (!sale) return null;
 
-  const gymName = sale.gymName || "Dojo Omenawi";
+  const gymName = safeText(sale.gymName) !== "—" ? sale.gymName : "Dojo Omenawi";
   const dateStr = formatDateTimeMX(sale.createdAt);
 
-  const durationStr =
-    sale.membershipStartDate && sale.membershipEndDate
-      ? `${String(sale.membershipStartDate).slice(0, 10)} - ${String(
-          sale.membershipEndDate
-        ).slice(0, 10)}`
-      : sale.membershipStartDate
-      ? String(sale.membershipStartDate).slice(0, 10)
-      : "—";
+  const start = sale.membershipStartDate ? String(sale.membershipStartDate).slice(0, 10) : null;
+  const end = sale.membershipEndDate ? String(sale.membershipEndDate).slice(0, 10) : null;
+
+  const durationStr = start && end ? `${start} - ${end}` : start ? start : "—";
 
   const cashReceivedCents =
     sale.paymentMethod === "cash" ? extractCashReceived(sale.notes) : null;
@@ -133,7 +138,7 @@ export default function TicketPreviewPage() {
       <h1 className="page-title no-print">Preview del ticket</h1>
 
       <div className="ticket-preview">
-        {sale.gymLogoUrl && sale.gymLogoUrl.trim() !== "" && (
+        {sale.gymLogoUrl && String(sale.gymLogoUrl).trim() !== "" && (
           <img src={sale.gymLogoUrl} alt={gymName} className="ticket-logo" />
         )}
 
@@ -154,13 +159,13 @@ export default function TicketPreviewPage() {
           <strong>Cliente:</strong> {safeText(sale.memberName)}
         </p>
         <p>
-          <strong>Membresia:</strong> {safeText(sale.planName)}
+          <strong>Membresía:</strong> {safeText(sale.planName)}
         </p>
         <p>
-          <strong>Duracion:</strong> {durationStr}
+          <strong>Duración:</strong> {durationStr}
         </p>
         <p>
-          <strong>Metodo:</strong> {formatPaymentMethod(sale.paymentMethod)}
+          <strong>Método:</strong> {formatPaymentMethod(sale.paymentMethod)}
         </p>
 
         {sale.paymentMethod === "cash" && cashReceivedCents != null && (
@@ -186,9 +191,7 @@ export default function TicketPreviewPage() {
           {gymName}
         </p>
 
-        <p className="ticket-powered">
-           Powered by Zoshia Tech
-        </p>
+        <p className="ticket-powered">Powered by Zoshia Tech</p>
       </div>
 
       <button

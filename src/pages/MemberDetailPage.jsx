@@ -1,611 +1,725 @@
 // src/pages/MemberDetailPage.jsx
-import React, { useEffect, useState, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import apiClient from '../api/client';
-import { QRCodeCanvas } from 'qrcode.react';
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import apiClient from "../api/client";
+import { QRCodeCanvas } from "qrcode.react";
+
+/* ========= helpers ========= */
 
 function formatDate(iso) {
-if (!iso) return '—';
-const d = new Date(iso);
-return d.toLocaleDateString('es-MX', {
-year: 'numeric',
-month: '2-digit',
-day: '2-digit',
-});
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleDateString("es-MX", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
 }
-function computeMemberStatusFromMemberships(memberships) {
-  if (!memberships || memberships.length === 0) {
-    return 'inactive';
-  }
-
-  // si hay AL MENOS una membresía active → miembro activo
-  const hasActive = memberships.some((m) => m.status === 'active');
-  return hasActive ? 'active' : 'inactive';
-}
-
 
 function formatDateTime(iso) {
-if (!iso) return '—';
-const d = new Date(iso);
-return d.toLocaleString('es-MX', {
-year: 'numeric',
-month: '2-digit',
-day: '2-digit',
-hour: '2-digit',
-minute: '2-digit',
-});
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleString("es-MX", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
+
+function computeMemberStatusFromMemberships(memberships) {
+  if (!memberships || memberships.length === 0) return "inactive";
+  return memberships.some((m) => m.status === "active") ? "active" : "inactive";
+}
+
+function computeAge(birthDateIso) {
+  if (!birthDateIso) return null;
+  const d = new Date(birthDateIso);
+  if (Number.isNaN(d.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
+  return age >= 0 && age < 140 ? age : null;
+}
+
+function genderLabel(g) {
+  switch (g) {
+    case "male":
+      return "Hombre";
+    case "female":
+      return "Mujer";
+    case "non_binary":
+      return "No binario";
+    case "prefer_not_to_say":
+      return "Prefiere no decir";
+    default:
+      return "—";
+  }
+}
+
+// Normaliza filas que te llegan snake_case (de memberships/checkins/sales)
+function normalizeHistory(data) {
+  const member = data?.member || null;
+
+  const memberships = (data?.memberships || []).map((m) => ({
+    id: m.id,
+    planId: m.planId ?? m.plan_id,
+    planName: m.planName ?? m.plan_name,
+    priceCents: m.priceCents ?? m.price_cents,
+    startDate: m.startDate ?? m.start_date,
+    endDate: m.endDate ?? m.end_date,
+    remainingSessions: m.remainingSessions ?? m.remaining_sessions,
+    status: m.status,
+  }));
+
+  const checkins = (data?.checkins || []).map((c) => ({
+    id: c.id,
+    checkedAt: c.checkedAt ?? c.checked_at,
+    type: c.type,
+    planName: c.planName ?? c.plan_name,
+    gymName: c.gymName ?? c.gym_name,
+  }));
+
+  const sales = (data?.sales || []).map((s) => ({
+    id: s.id,
+    membershipId: s.membershipId ?? s.membership_id,
+    amountCents: s.amountCents ?? s.amount_cents,
+    paymentMethod: s.paymentMethod ?? s.payment_method,
+    notes: s.notes,
+    createdAt: s.createdAt ?? s.created_at,
+    planName: s.planName ?? s.plan_name,
+  }));
+
+  return { member, memberships, checkins, sales };
+}
+
+/* ========= component ========= */
 
 export default function MemberDetailPage() {
-const { id } = useParams();
-const navigate = useNavigate();
-const { user } = useAuth();
-const gymId = user?.gymId;
-const memberId = Number(id || 0);
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
 
-const [member, setMember] = useState(null);
-const [memberships, setMemberships] = useState([]);
-const [checkins, setCheckins] = useState([]);
+  const gymId = user?.gymId;
+  const memberId = Number(id || 0);
 
-// edición de datos del miembro
-const [editForm, setEditForm] = useState({
-fullName: '',
-phone: '',
-email: '',
-});
-const [saving, setSaving] = useState(false);
+  const [member, setMember] = useState(null);
+  const [memberships, setMemberships] = useState([]);
+  const [checkins, setCheckins] = useState([]);
+  const [sales, setSales] = useState([]);
 
-// asignar nueva membresía
-const [plans, setPlans] = useState([]);
-const activePlans = plans.filter((p) => p.isActive !== false);
-const [sales, setSales] = useState([]);
-const [assignForm, setAssignForm] = useState({
-planId: '',
-startDate: '',
-});
-const [assignLoading, setAssignLoading] = useState(false);
-const [assignError, setAssignError] = useState(null);
-
-const [loading, setLoading] = useState(true);
-const [error, setError] = useState(null);
-
-const fetchHistory = useCallback(async () => {
-  try {
-    setLoading(true);
-    setError('');
-
-    const res = await apiClient.get(`/members/${memberId}/history`);
-    const data = res.data; 
-         // 🆕
-
-    setMember(data.member);
-    setMemberships(data.memberships || []);
-    setCheckins(data.checkins || []);
-    setSales(data.sales || []);     // 🆕 aquí guardamos los pagos
-
-    setEditForm({
-      fullName: data.member.full_name,
-      phone: data.member.phone || '',
-      email: data.member.email || '',
-    });
-  } catch (err) {
-    console.error(err);
-    setError('No se pudo cargar el historial del miembro.');
-  } finally {
-    setLoading(false);
-  }
-}, [memberId]);
-
-useEffect(() => {
-fetchHistory();
-}, [fetchHistory]);
-useEffect(() => {
-  // IDs activos como string para comparar con assignForm.planId (que es string)
-  const activeIds = new Set(
-    plans
-      .filter((p) => p.isActive !== false)
-      .map((p) => String(p.id))
+  const [plans, setPlans] = useState([]);
+  const activePlans = useMemo(
+    () => plans.filter((p) => p.isActive !== false),
+    [plans]
   );
 
-  // Si había plan seleccionado y YA NO está activo, lo limpiamos
-  if (assignForm.planId && !activeIds.has(String(assignForm.planId))) {
-    setAssignForm((prev) => ({ ...prev, planId: "" }));
-  }
-}, [plans, assignForm.planId]);
-
-const effectiveStatus = computeMemberStatusFromMemberships(memberships);
-// 🔹 Cargar planes del gym para poder asignar alguno
-useEffect(() => {
-async function loadPlans() {
-if (!gymId) return;
-try {
-const res = await apiClient.get('/plans', {
-params: { gymId },
-});
-setPlans(res.data || []);
-} catch (err) {
-console.error('Error cargando planes:', err);
-}
-}
-
-
-loadPlans();
-
-
-
-}, [gymId]);
-
-// 🔹 manejar cambios del formulario de edición
-const handleEditChange = (e) => {
-const { name, value } = e.target;
-setEditForm((prev) => ({ ...prev, [name]: value }));
-};
-
-// 🔹 guardar cambios del miembro
-const handleSaveMember = async (e) => {
-e.preventDefault();
-if (!member) return;
-
-
-try {
-  setSaving(true);
-  setError(null);
-
-  const payload = {
-    fullName: editForm.fullName,
-    phone: editForm.phone || null,
-    email: editForm.email || null,
-  };
-
-  const res = await apiClient.put(`/members/${member.id}`, payload);
-  // backend devuelve { member: {...} }
-  setMember(res.data.member);
-} catch (err) {
-  console.error(err);
-  setError('No se pudo guardar el miembro.');
-} finally {
-  setSaving(false);
-}
-
-
-
-};
-
-// 🔹 asignar nueva membresía al miembro
-const handleAssignMembership = async (e) => {
-e.preventDefault();
-if (!assignForm.planId) return;
-
-
-try {
-  setAssignLoading(true);
-  setAssignError(null);
-
-  const payload = {
-    memberId: Number(id),
-    planId: Number(assignForm.planId),
-    startDate: assignForm.startDate || undefined, // opcional
-  };
-
-  await apiClient.post('/memberships', payload);
-
-  // recargamos historial para que aparezca la nueva membresía
-  await fetchHistory();
-
-  // limpiamos el form
-  setAssignForm({
-    planId: '',
-    startDate: '',
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    birthDate: "",
+    gender: "",
   });
-} catch (err) {
-  console.error(err);
-  setAssignError('No se pudo asignar la membresía.');
-} finally {
-  setAssignLoading(false);
-}
+  const [saving, setSaving] = useState(false);
 
+  const [assignForm, setAssignForm] = useState({
+    planId: "",
+    startDate: "",
+  });
+  const [assignLoading, setAssignLoading] = useState(false);
+  const [assignError, setAssignError] = useState(null);
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-};
+  const effectiveStatus = computeMemberStatusFromMemberships(memberships);
+  const computedAge = computeAge(member?.birthDate);
 
-// 🔹 Descargar PNG del QR
-const handleDownloadQR = () => {
-const canvas = document.getElementById('member-qr-canvas');
-if (!canvas || !member) return;
+  const fetchHistory = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
+      const res = await apiClient.get(`/members/${memberId}/history`);
+      const normalized = normalizeHistory(res.data);
 
-const pngUrl = canvas
-  .toDataURL('image/png')
-  .replace('image/png', 'image/octet-stream');
+      setMember(normalized.member);
+      setMemberships(normalized.memberships);
+      setCheckins(normalized.checkins);
+      setSales(normalized.sales);
 
-const link = document.createElement('a');
-link.href = pngUrl;
-link.download = `member_${member.id}_qr.png`;
-document.body.appendChild(link);
-link.click();
-document.body.removeChild(link);
+      setEditForm({
+        fullName: normalized.member?.fullName || "",
+        phone: normalized.member?.phone || "",
+        email: normalized.member?.email || "",
+        birthDate: normalized.member?.birthDate
+          ? String(normalized.member.birthDate).slice(0, 10) // yyyy-mm-dd
+          : "",
+        gender: normalized.member?.gender || "",
+      });
+    } catch (err) {
+      console.error(err);
+      setError("No se pudo cargar el historial del miembro.");
+    } finally {
+      setLoading(false);
+    }
+  }, [memberId]);
 
+  useEffect(() => {
+    if (!Number.isFinite(memberId) || memberId <= 0) return;
+    fetchHistory();
+  }, [fetchHistory, memberId]);
 
+  // Cargar planes (si tu backend usa gymId del token, el params sobran, pero no estorban si lo ignora)
+  useEffect(() => {
+    async function loadPlans() {
+      if (!gymId) return;
+      try {
+        const res = await apiClient.get("/plans", { params: { gymId } });
+        setPlans(res.data || []);
+      } catch (err) {
+        console.error("Error cargando planes:", err);
+      }
+    }
+    loadPlans();
+  }, [gymId]);
 
-};
+  // Si plan seleccionado deja de estar activo, lo limpiamos
+  useEffect(() => {
+    const activeIds = new Set(activePlans.map((p) => String(p.id)));
+    if (assignForm.planId && !activeIds.has(String(assignForm.planId))) {
+      setAssignForm((prev) => ({ ...prev, planId: "" }));
+    }
+  }, [activePlans, assignForm.planId]);
 
-return (
-<div className="page-wrap">
-<div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
-<div>
-<h1 className="page-title">Historial del miembro</h1>
-<p className="page-subtitle">
-Detalle de datos, membresías y check-ins.
-</p>
-</div>
+  const handleEditChange = (e) => {
+    const { name, value } = e.target;
 
+    if (name === "phone") {
+      const digits = value.replace(/\D/g, "").slice(0, 15);
+      setEditForm((prev) => ({ ...prev, phone: digits }));
+      return;
+    }
 
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      <button
-        type="button"
-        className="secondary-btn"
-        onClick={() => navigate(-1)}
-      >
-        ⬅ Volver
-      </button>
-      <Link to="/members" className="secondary-btn">
-        Ir a lista de miembros
-      </Link>
-    </div>
-  </div>
+    if (name === "fullName") {
+      const clean = value.replace(/\s+/g, " ").replace(/^\s/, "");
+      setEditForm((prev) => ({ ...prev, fullName: clean.slice(0, 80) }));
+      return;
+    }
 
-  {loading && (
-    <div className="card" style={{ marginTop: 16 }}>
-      Cargando historial…
-    </div>
-  )}
+    if (name === "email") {
+      setEditForm((prev) => ({ ...prev, email: value.slice(0, 80) }));
+      return;
+    }
 
-  {error && (
-    <div className="card" style={{ marginTop: 16, color: '#fecaca' }}>
-      {error}
-    </div>
-  )}
+    setEditForm((prev) => ({ ...prev, [name]: value }));
+  };
 
-  {!loading && member && (
-    <>
-      {/* === Datos del miembro + edición === */}
-      <div className="card" style={{ marginTop: 16 }}>
-        <h2>Datos del miembro</h2>
+  const handleSaveMember = async (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    if (!member) return;
 
-        <form
-          onSubmit={handleSaveMember}
-          style={{
-            marginTop: 12,
-            display: 'grid',
-            gap: 12,
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          }}
-        >
-          <label>
-            Nombre
-            <input
-              name="fullName"
-              value={editForm.fullName}
-              onChange={handleEditChange}
-            />
-          </label>
+    try {
+      setSaving(true);
+      setError("");
 
-          <label>
-            Teléfono
-            <input
-              name="phone"
-              value={editForm.phone}
-              onChange={handleEditChange}
-            />
-          </label>
+      const payload = {
+        fullName: editForm.fullName?.trim() || null,
+        phone: editForm.phone || null,
+        email: editForm.email || null,
+        birthDate: editForm.birthDate || null, // "YYYY-MM-DD"
+        gender: editForm.gender || null,
+      };
 
-          <label>
-            Email
-            <input
-              name="email"
-              type="email"
-              value={editForm.email}
-              onChange={handleEditChange}
-            />
-          </label>
+      const res = await apiClient.put(`/members/${member.id}`, payload);
+      setMember(res.data.member);
 
-          <div>
-            <span style={{ fontSize: 14, color: '#9ca3af' }}>Estado actual</span>
-           <p style={{ marginTop: 4, fontWeight: 'bold' }}>
-  {effectiveStatus === 'active' ? 'Activo' : 'Inactivo'}
-</p>
-<p style={{ fontSize: 12, color: '#6b7280' }}>
-  Este estado se actualiza automáticamente según sus membresías
-  (pending / active / expired).
-</p>
-            </div>
+      // también refrescamos el form por si backend normaliza algo
+      setEditForm((prev) => ({
+        ...prev,
+        fullName: res.data.member?.fullName || prev.fullName,
+        phone: res.data.member?.phone || "",
+        email: res.data.member?.email || "",
+        birthDate: res.data.member?.birthDate
+          ? String(res.data.member.birthDate).slice(0, 10)
+          : "",
+        gender: res.data.member?.gender || "",
+      }));
+    } catch (err) {
+      console.error(err);
+      setError("No se pudo guardar el miembro.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
-        </form>
+  const handleAssignMembership = async (e) => {
+    e.preventDefault();
+    if (!assignForm.planId) return;
 
-        <p style={{ marginTop: 12, fontSize: 13, color: '#9ca3af' }}>
-          Creado el: <strong>{formatDate(member.created_at)}</strong>
-        </p>
+    try {
+      setAssignLoading(true);
+      setAssignError(null);
 
-        <button
-          type="button"
-          className="primary-btn"
-          style={{ marginTop: 12 }}
-          onClick={handleSaveMember}
-          disabled={saving}
-        >
-          {saving ? 'Guardando…' : 'Guardar cambios'}
-        </button>
+      const payload = {
+        memberId: memberId,
+        planId: Number(assignForm.planId),
+        startDate: assignForm.startDate || undefined,
+      };
+
+      await apiClient.post("/memberships", payload);
+      await fetchHistory();
+
+      setAssignForm({ planId: "", startDate: "" });
+    } catch (err) {
+      console.error(err);
+      setAssignError("No se pudo asignar la membresía.");
+    } finally {
+      setAssignLoading(false);
+    }
+  };
+
+  const handleDownloadQR = () => {
+    const canvas = document.getElementById("member-qr-canvas");
+    if (!canvas || !member) return;
+
+    const pngUrl = canvas
+      .toDataURL("image/png")
+      .replace("image/png", "image/octet-stream");
+
+    const link = document.createElement("a");
+    link.href = pngUrl;
+    link.download = `member_${member.id}_qr.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="page-wrap">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+        <div>
+          <h1 className="page-title">Historial del miembro</h1>
+          <p className="page-subtitle">Detalle de datos, membresías y check-ins.</p>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => navigate(-1)}
+          >
+            ⬅ Volver
+          </button>
+          <Link to="/members" className="secondary-btn">
+            Ir a lista de miembros
+          </Link>
+        </div>
       </div>
 
-      {/* === QR del miembro === */}
-      {member.qr_token && (
-        <div className="card" style={{ marginTop: 24 }}>
-          <h2>Código QR del miembro</h2>
-          <p style={{ marginTop: 4, fontSize: 14, color: '#d1d5db' }}>
-            Escanea este código en recepción para registrar la entrada.
-          </p>
-
-          <div
-            style={{
-              marginTop: 16,
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 24,
-              alignItems: 'center',
-            }}
-          >
-           <QRCodeCanvas
-            id="member-qr-canvas"
-            value={member.qr_token}
-            size={290}
-            bgColor="#ffffff"
-            fgColor="#000000"
-            includeMargin={true}
-            />
-
-            <div>
-              <p style={{ fontSize: 14 }}>
-                <strong>QR Token:</strong> {member.qr_token}
-              </p>
-              <button
-                type="button"
-                className="secondary-btn"
-                style={{ marginTop: 12 }}
-                onClick={handleDownloadQR}
-              >
-                Descargar PNG
-              </button>
-            </div>
-          </div>
+      {loading && (
+        <div className="card" style={{ marginTop: 16 }}>
+          Cargando historial…
         </div>
       )}
 
-      {/* === Asignar nueva membresía === */}
-      <div className="card" style={{ marginTop: 24 }}>
-        <h2>Asignar nueva membresía</h2>
+      {error && (
+        <div className="card" style={{ marginTop: 16, color: "#fecaca" }}>
+          {error}
+        </div>
+      )}
 
-        {activePlans.length === 0 && (
-          <p style={{ marginTop: 8, fontSize: 14 }}>
-            No hay planes activos. Crea uno en <strong>Planes</strong> o reactiva un plan.
-          </p>
-        )}
+      {!loading && member && (
+        <>
+          {/* === Datos del miembro + edición === */}
+          <div className="card" style={{ marginTop: 16 }}>
+            <h2>Datos del miembro</h2>
 
-        {plans.length > 0 && (
-          <form
-            onSubmit={handleAssignMembership}
-            className="form-grid"
-            style={{ marginTop: 12 }}
-          >
-            <label>
-              Plan
-              <select
-                value={assignForm.planId}
-                onChange={(e) =>
-                  setAssignForm((prev) => ({
-                    ...prev,
-                    planId: e.target.value,
-                  }))
-                }
-              >
-                <option value="">Selecciona un plan…</option>
+            <form
+              onSubmit={handleSaveMember}
+              style={{
+                marginTop: 12,
+                display: "grid",
+                gap: 12,
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              }}
+            >
+              <label>
+                Nombre
+                <input
+                  name="fullName"
+                  value={editForm.fullName}
+                  onChange={handleEditChange}
+                  minLength={2}
+                  maxLength={80}
+                />
+              </label>
 
-                {activePlans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} — ${(p.priceCents / 100).toFixed(2)} MXN
-                  </option>
-                ))}
-              </select>
-            </label>
+              <label>
+                Teléfono
+                <input
+                  name="phone"
+                  value={editForm.phone}
+                  onChange={handleEditChange}
+                  inputMode="numeric"
+                  pattern="\d{7,15}"
+                  maxLength={15}
+                />
+              </label>
 
+              <label>
+                Email
+                <input
+                  name="email"
+                  type="email"
+                  value={editForm.email}
+                  onChange={handleEditChange}
+                  maxLength={80}
+                />
+              </label>
 
-            <label>
-              Fecha de inicio
-              <input
-                type="date"
-                value={assignForm.startDate}
-                onChange={(e) =>
-                  setAssignForm((prev) => ({
-                    ...prev,
-                    startDate: e.target.value,
-                  }))
-                }
-              />
-            </label>
+              <label>
+                Fecha de nacimiento
+                <input
+                  name="birthDate"
+                  type="date"
+                  value={editForm.birthDate}
+                  onChange={handleEditChange}
+                />
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
+                  Edad: <strong>{computedAge ?? "—"}</strong>
+                </div>
+              </label>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button
-                type="submit"
-                className="primary-btn"
-                disabled={assignLoading || !assignForm.planId}
-              >
-                {assignLoading ? 'Asignando…' : 'Asignar membresía'}
-              </button>
-            </div>
-          </form>
-        )}
+              <label>
+                Género
+                <select
+                  name="gender"
+                  value={editForm.gender || ""}
+                  onChange={handleEditChange}
+                >
+                  <option value="">—</option>
+                  <option value="male">Hombre</option>
+                  <option value="female">Mujer</option>
+                  <option value="non_binary">No binario</option>
+                  <option value="prefer_not_to_say">Prefiere no decir</option>
+                </select>
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
+                  Actual: <strong>{genderLabel(member.gender)}</strong>
+                </div>
+              </label>
 
-        {assignError && (
-          <p style={{ marginTop: 8, color: '#fecaca' }}>{assignError}</p>
-        )}
-      </div>
+              <div>
+                <span style={{ fontSize: 14, color: "#9ca3af" }}>
+                  Estado actual
+                </span>
+                <p style={{ marginTop: 4, fontWeight: "bold" }}>
+                  {effectiveStatus === "active" ? "Activo" : "Inactivo"}
+                </p>
+                <p style={{ fontSize: 12, color: "#6b7280" }}>
+                  Este estado se actualiza automáticamente según sus membresías
+                  (active/expired).
+                </p>
+              </div>
+            </form>
 
-                {/* === Membresías === */}
+            <p style={{ marginTop: 12, fontSize: 13, color: "#9ca3af" }}>
+              Creado el: <strong>{formatDate(member.createdAt)}</strong>
+            </p>
+
+            <button
+              type="button"
+              className="primary-btn"
+              style={{ marginTop: 12 }}
+              onClick={() => handleSaveMember()}
+              disabled={saving}
+            >
+              {saving ? "Guardando…" : "Guardar cambios"}
+            </button>
+          </div>
+
+          {/* === Foto (si existe) === */}
+          {member.photoUrl && (
             <div className="card" style={{ marginTop: 24 }}>
+              <h2>Foto</h2>
+              <div style={{ marginTop: 12, display: "flex", gap: 16, alignItems: "center" }}>
+                <img
+                  src={member.photoUrl}
+                  alt={`Foto de ${member.fullName || "miembro"}`}
+                  style={{
+                    width: 120,
+                    height: 120,
+                    borderRadius: 12,
+                    objectFit: "cover",
+                    border: "1px solid #334155",
+                  }}
+                />
+                <div style={{ fontSize: 13, color: "#9ca3af" }}>
+                  (Premium) Esta foto se actualiza con tu endpoint <code>/members/:id/photo</code>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* === QR del miembro === */}
+          {member.qrToken && (
+            <div className="card" style={{ marginTop: 24 }}>
+              <h2>Código QR del miembro</h2>
+              <p style={{ marginTop: 4, fontSize: 14, color: "#d1d5db" }}>
+                Escanea este código en recepción para registrar la entrada.
+              </p>
+
+              <div
+                style={{
+                  marginTop: 16,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 24,
+                  alignItems: "center",
+                }}
+              >
+                <QRCodeCanvas
+                  id="member-qr-canvas"
+                  value={member.qrToken}
+                  size={290}
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                  includeMargin={true}
+                />
+
+                <div>
+                  <p style={{ fontSize: 14 }}>
+                    <strong>QR Token:</strong> {member.qrToken}
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    style={{ marginTop: 12 }}
+                    onClick={handleDownloadQR}
+                  >
+                    Descargar PNG
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* === Asignar nueva membresía === */}
+          <div className="card" style={{ marginTop: 24 }}>
+            <h2>Asignar nueva membresía</h2>
+
+            {activePlans.length === 0 && (
+              <p style={{ marginTop: 8, fontSize: 14 }}>
+                No hay planes activos. Crea uno en <strong>Planes</strong> o reactiva un plan.
+              </p>
+            )}
+
+            {plans.length > 0 && (
+              <form
+                onSubmit={handleAssignMembership}
+                className="form-grid"
+                style={{ marginTop: 12 }}
+              >
+                <label>
+                  Plan
+                  <select
+                    value={assignForm.planId}
+                    onChange={(e) =>
+                      setAssignForm((prev) => ({
+                        ...prev,
+                        planId: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">Selecciona un plan…</option>
+                    {activePlans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — ${(p.priceCents / 100).toFixed(2)} MXN
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Fecha de inicio
+                  <input
+                    type="date"
+                    value={assignForm.startDate}
+                    onChange={(e) =>
+                      setAssignForm((prev) => ({
+                        ...prev,
+                        startDate: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+
+                <div style={{ display: "flex", alignItems: "flex-end" }}>
+                  <button
+                    type="submit"
+                    className="primary-btn"
+                    disabled={assignLoading || !assignForm.planId}
+                  >
+                    {assignLoading ? "Asignando…" : "Asignar membresía"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {assignError && (
+              <p style={{ marginTop: 8, color: "#fecaca" }}>{assignError}</p>
+            )}
+          </div>
+
+          {/* === Membresías === */}
+          <div className="card" style={{ marginTop: 24 }}>
             <h2>Membresías</h2>
 
             {memberships.length === 0 && (
-                <p style={{ marginTop: 8 }}>
+              <p style={{ marginTop: 8 }}>
                 Este miembro aún no tiene membresías registradas.
-                </p>
+              </p>
             )}
 
             {memberships.length > 0 && (
-                <div className="table-wrapper" style={{ marginTop: 12 }}>
+              <div className="table-wrapper" style={{ marginTop: 12 }}>
                 <table className="table">
-                    <thead>
+                  <thead>
                     <tr>
-                        <th>Plan</th>
-                        <th>Inicio</th>
-                        <th>Fin</th>
-                        <th>Sesiones restantes</th>
-                        <th>Estado</th>
-                        <th>Acciones</th> {/* 👈 nueva columna */}
+                      <th>Plan</th>
+                      <th>Inicio</th>
+                      <th>Fin</th>
+                      <th>Sesiones restantes</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
                     </tr>
-                    </thead>
-                    <tbody>
+                  </thead>
+                  <tbody>
                     {memberships.map((m) => (
-                        <tr key={m.id}>
-                        <td>{m.plan_name}</td>
-                        <td>{formatDate(m.start_date)}</td>
-                        <td>{formatDate(m.end_date)}</td>
+                      <tr key={m.id}>
+                        <td>{m.planName}</td>
+                        <td>{formatDate(m.startDate)}</td>
+                        <td>{formatDate(m.endDate)}</td>
                         <td>
-                            {m.remaining_sessions === null
-                            ? '—'
-                            : m.remaining_sessions}
+                          {m.remainingSessions == null ? "—" : m.remainingSessions}
                         </td>
-                        
                         <td>{m.status}</td>
                         <td>
-                            <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() => {
-                            const params = new URLSearchParams();
+                          <button
+                            type="button"
+                            className="secondary-btn"
+                            onClick={() => {
+                              const params = new URLSearchParams();
+                              params.set("membershipId", String(m.id));
 
-                            // ID interno de la membresía (para el backend)
-                            params.set('membershipId', m.id);
+                              if (m.priceCents != null) {
+                                params.set("amountCents", String(m.priceCents));
+                              }
 
-                            // Precio sugerido
-                            if (m.price_cents != null) {
-                            params.set('amountCents', m.price_cents);
-                            }
+                              params.set("memberId", String(member.id));
+                              params.set("memberName", member.fullName || "");
+                              params.set("planName", m.planName || "");
 
-                            // 👇 Info del miembro para mostrar en el formulario
-                            params.set('memberId', member.id);             // ID POS que ves en la tabla de miembros
-                            params.set('memberName', member.full_name);    // Nombre del miembro
-                            params.set('planName', m.plan_name);           // Nombre del plan
-
-                            navigate(`/new-sale?${params.toString()}`);
-                        }}
-                        >
-                        Registrar pago
-                        </button>
-
+                              navigate(`/new-sale?${params.toString()}`);
+                            }}
+                          >
+                            Registrar pago
+                          </button>
                         </td>
-                        </tr>
+                      </tr>
                     ))}
-                    </tbody>
+                  </tbody>
                 </table>
-                </div>
+              </div>
             )}
-            </div>
-            {/* === Pagos del miembro === */}
-<div className="card" style={{ marginTop: 24 }}>
-  <h2>Pagos del miembro</h2>
-
-  {sales.length === 0 && (
-    <p style={{ marginTop: 8 }}>
-      Este miembro aún no tiene pagos registrados.
-    </p>
-  )}
-
-  {sales.length > 0 && (
-    <div className="table-wrapper" style={{ marginTop: 12 }}>
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Fecha</th>
-            <th>Plan</th>
-            <th>Método</th>
-            <th>Monto</th>
-            <th>Notas</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sales.map((s) => (
-            <tr key={s.id}>
-              <td>{formatDateTime(s.created_at)}</td>
-              <td>{s.plan_name || '—'}</td>
-              <td>{s.payment_method}</td>
-              <td>
-                {`$${(s.amount_cents / 100).toFixed(2)} MXN`}
-              </td>
-              <td>{s.notes || '—'}</td>
-              <td>
-                <Link
-                  to={`/ticket-preview?saleId=${s.id}`}
-                  className="secondary-btn"
-                >
-                  Ver ticket
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )}
-</div>
-      {/* === Últimos check-ins === */}
-      <div className="card" style={{ marginTop: 24, marginBottom: 24 }}>
-        <h2>Últimos check-ins</h2>
-
-        {checkins.length === 0 && (
-          <p style={{ marginTop: 8 }}>
-            Este miembro todavía no tiene check-ins registrados.
-          </p>
-        )}
-
-        {checkins.length > 0 && (
-          <div className="table-wrapper" style={{ marginTop: 12 }}>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Fecha / Hora</th>
-                  <th>Tipo</th>
-                  <th>Plan</th>
-                </tr>
-              </thead>
-              <tbody>
-                {checkins.map((c) => (
-                  <tr key={c.id}>
-                    <td>{formatDateTime(c.checked_at)}</td>
-                    <td>{c.type}</td>
-                    <td>{c.plan_name || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        )}
-      </div>
-    </>
-  )}
-</div>
 
+          {/* === Pagos del miembro === */}
+          <div className="card" style={{ marginTop: 24 }}>
+            <h2>Pagos del miembro</h2>
 
+            {sales.length === 0 && (
+              <p style={{ marginTop: 8 }}>
+                Este miembro aún no tiene pagos registrados.
+              </p>
+            )}
 
-);
+            {sales.length > 0 && (
+              <div className="table-wrapper" style={{ marginTop: 12 }}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Plan</th>
+                      <th>Método</th>
+                      <th>Monto</th>
+                      <th>Notas</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sales.map((s) => (
+                      <tr key={s.id}>
+                        <td>{formatDateTime(s.createdAt)}</td>
+                        <td>{s.planName || "—"}</td>
+                        <td>{s.paymentMethod}</td>
+                        <td>{`$${(s.amountCents / 100).toFixed(2)} MXN`}</td>
+                        <td>{s.notes || "—"}</td>
+                        <td>
+                          <Link
+                            to={`/ticket-preview?saleId=${s.id}`}
+                            className="secondary-btn"
+                          >
+                            Ver ticket
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* === Últimos check-ins === */}
+          <div className="card" style={{ marginTop: 24, marginBottom: 24 }}>
+            <h2>Últimos check-ins</h2>
+
+            {checkins.length === 0 && (
+              <p style={{ marginTop: 8 }}>
+                Este miembro todavía no tiene check-ins registrados.
+              </p>
+            )}
+
+            {checkins.length > 0 && (
+              <div className="table-wrapper" style={{ marginTop: 12 }}>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Fecha / Hora</th>
+                      <th>Tipo</th>
+                      <th>Plan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {checkins.map((c) => (
+                      <tr key={c.id}>
+                        <td>{formatDateTime(c.checkedAt)}</td>
+                        <td>{c.type}</td>
+                        <td>{c.planName || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }

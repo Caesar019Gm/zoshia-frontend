@@ -126,7 +126,7 @@ export default function PlansPage() {
       durationDays: duration,
       priceCents,
     };
-    
+
 
     try {
       setSaving(true);
@@ -146,11 +146,11 @@ export default function PlansPage() {
 
   return (
     <div className="page-wrap">
-         
+
          <h1 className="page-title">Planes</h1>
 
         <p className="page-subtitle">Configura los planes de membresía de tu dojo.</p>
-    
+
 
       {error && <p className="error-text">{error}</p>}
 
@@ -219,7 +219,7 @@ export default function PlansPage() {
             </small>
           </label>
 
-          <button type="submit" disabled={saving}>
+          <button type="submit"className="primary-btn" disabled={saving}>
             {saving ? "Guardando..." : "Crear plan"}
           </button>
         </form>
