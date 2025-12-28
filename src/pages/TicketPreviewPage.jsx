@@ -122,7 +122,7 @@ export default function TicketPreviewPage() {
 
   if (!sale) return null;
 
-  const gymName = safeText(sale.gymName) !== "—" ? sale.gymName : "Dojo Omenawi";
+  const gymName = safeText(sale.gymName) !== "—" ? sale.gymName : "";
   const dateStr = formatDateTimeMX(sale.createdAt);
 
   const start = sale.membershipStartDate ? String(sale.membershipStartDate).slice(0, 10) : null;
@@ -159,13 +159,13 @@ export default function TicketPreviewPage() {
           <strong>Cliente:</strong> {safeText(sale.memberName)}
         </p>
         <p>
-          <strong>Membresía:</strong> {safeText(sale.planName)}
+          <strong>Membresia:</strong> {safeText(sale.planName)}
         </p>
         <p>
-          <strong>Duración:</strong> {durationStr}
+          <strong>Duracion:</strong> {durationStr}
         </p>
         <p>
-          <strong>Método:</strong> {formatPaymentMethod(sale.paymentMethod)}
+          <strong>Metodo:</strong> {formatPaymentMethod(sale.paymentMethod)}
         </p>
 
         {sale.paymentMethod === "cash" && cashReceivedCents != null && (
