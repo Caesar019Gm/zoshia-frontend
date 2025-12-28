@@ -86,7 +86,7 @@ export default function GymSettingsPage() {
     <div className="page-content">
       <h1 className="page-title">Mi Gimnasio</h1>
       <p className="page-subtitle">
-        Configura el nombre, logo y datos de facturación de tu dojo.
+        Configura el nombre, logo y datos de facturación de tu negocio.
       </p>
 
       <div className="card" style={{ marginTop: 16 }}>
@@ -101,7 +101,7 @@ export default function GymSettingsPage() {
               name="name"
               value={form.name}
               onChange={handleChange}
-              placeholder="Dojo Omenawi"
+              placeholder=""
             />
           </label>
 
