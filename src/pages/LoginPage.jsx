@@ -12,6 +12,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -114,24 +116,66 @@ export default function LoginPage() {
         <label style={{ display: "block", fontSize: 13, marginBottom: 6, color: "#e5e7eb" }}>
           Password
         </label>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Contraseña"
-          autoComplete="current-password"
-          style={{
-            width: "100%",
-            padding: "10px 12px",
-            borderRadius: 12,
-            border: "1px solid rgba(148,163,184,0.25)",
-            background: "rgba(15, 23, 42, 0.55)",
-            color: "white",
-            outline: "none",
-            marginBottom: 14,
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-          }}
-        />
+       <div style={{ position: "relative", marginBottom: 14 }}>
+          <input
+            type={showPassword ? "text" : "password"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Contraseña"
+            autoComplete="current-password"
+            style={{
+              width: "100%",
+              padding: "10px 44px 10px 12px", // espacio para el icono
+              borderRadius: 12,
+              border: "1px solid rgba(148,163,184,0.25)",
+              background: "rgba(15, 23, 42, 0.55)",
+              color: "white",
+              outline: "none",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
+            }}
+          />
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShowPassword((v) => !v)}
+            onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.15)")}
+            onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
+            style={{
+             position: "absolute",
+            right: 10,
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: "transparent",
+            border: "none",
+            color: showPassword ? "#22c55e" : "#94a3b8", // ✅ AQUÍ VA
+            cursor: "pointer",
+            padding: 4,
+            display: "grid",
+            placeItems: "center",
+            }}
+            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+          >
+            
+            {showPassword ? (
+              
+            // Eye off
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M3 3L21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+              <path d="M10.58 10.58A3 3 0 0012 15a3 3 0 002.42-4.42" stroke="currentColor" strokeWidth="2"/>
+              <path d="M9.88 4.24A10.94 10.94 0 0121 12c-1.45 2.78-4.2 6-9 6a9.77 9.77 0 01-3.54-.64" stroke="currentColor" strokeWidth="2"/>
+              <path d="M6.61 6.61C4.86 7.83 3.55 9.62 3 12c1.45 2.78 4.2 6 9 6" stroke="currentColor" strokeWidth="2"/>
+            </svg>
+          ) : (
+            // Eye
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M1 12C3.5 7.5 7.5 4 12 4s8.5 3.5 11 8c-2.5 4.5-6.5 8-11 8s-8.5-3.5-11-8z" stroke="currentColor" strokeWidth="2"/>
+              <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
+            </svg>
+          )}
+          </button>
+        </div>
+
 
         {/* Error */}
         {error && (

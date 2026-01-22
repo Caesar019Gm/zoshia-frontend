@@ -219,7 +219,7 @@ export default function PlansPage() {
             </small>
           </label>
 
-          <button type="submit"className="primary-btn" disabled={saving}>
+          <button type="submit" className="primary-btn" disabled={saving}>
             {saving ? "Guardando..." : "Crear plan"}
           </button>
         </form>
@@ -259,59 +259,79 @@ export default function PlansPage() {
           <p style={{ marginTop: 12 }}>Cargando...</p>
         ) : visiblePlans.length === 0 ? (
           <p style={{ marginTop: 12 }}>No hay planes para mostrar.</p>
-        ) : (
-          <table className="table" style={{ marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Duración (días)</th>
-                <th>Precio</th>
-                <th>Estado</th>
-                <th>Creado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visiblePlans.map((p) => (
-                <tr key={p.id} style={{ opacity: p.isActive === false ? 0.6 : 1 }}>
-                  <td>{p.name}</td>
-                  <td>{p.durationDays ?? "—"}</td>
-                  <td>{formatMoney(p.priceCents)}</td>
-                  <td>
-                    {p.isActive === false ? (
-                      <span style={{ color: "#fbbf24" }}>Archivado</span>
-                    ) : (
-                      <span style={{ color: "#86efac" }}>Activo</span>
-                    )}
-                  </td>
-                  <td>{new Date(p.createdAt).toLocaleDateString("es-MX")}</td>
-                  <td>
-                    {p.isActive === false ? (
-                      <button
-                        type="button"
-                        className="primary-btn"
-                        style={{ padding: "4px 10px", fontSize: 13 }}
-                        onClick={() => unarchivePlan(p.id)}
-                      >
-                        Reactivar
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="primary-btn"
-                        style={{ padding: "4px 10px", fontSize: 13 }}
-                        onClick={() => archivePlan(p.id)}
-                      >
-                        Archivar
-                      </button>
-                    )}
-                  </td>
+       ) : (
+  <div
+    className="table-wrapper"
+    style={{
+      marginTop: 12,
+      overflowX: "auto",
+      WebkitOverflowScrolling: "touch",
+      maxWidth: "100%",
+    }}
+  >
+    <table
+      className="table"
+      style={{
+        marginTop: 0,
+        width: "max-content",
+        minWidth: 860, // ajusta si quieres (por tus 6 columnas)
+        borderCollapse: "separate",
+        borderSpacing: 0,
+      }}
+    >
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Duración (días)</th>
+          <th>Precio</th>
+          <th>Estado</th>
+          <th>Creado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {visiblePlans.map((p) => (
+          <tr key={p.id} style={{ opacity: p.isActive === false ? 0.6 : 1 }}>
+            <td>{p.name}</td>
+            <td>{p.durationDays ?? "—"}</td>
+            <td>{formatMoney(p.priceCents)}</td>
+            <td>
+              {p.isActive === false ? (
+                <span style={{ color: "#fbbf24" }}>Archivado</span>
+              ) : (
+                <span style={{ color: "#86efac" }}>Activo</span>
+              )}
+            </td>
+            <td>{p.createdAt ? new Date(p.createdAt).toLocaleDateString("es-MX") : "—"}</td>
 
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+            <td style={{ whiteSpace: "nowrap" }}>
+              {p.isActive === false ? (
+                <button
+                  type="button"
+                  className="primary-btn"
+                  style={{ padding: "4px 10px", fontSize: 13 }}
+                  onClick={() => unarchivePlan(p.id)}
+                >
+                  Reactivar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="primary-btn"
+                  style={{ padding: "4px 10px", fontSize: 13 }}
+                  onClick={() => archivePlan(p.id)}
+                >
+                  Archivar
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+)}
+
       </section>
     </div>
   );

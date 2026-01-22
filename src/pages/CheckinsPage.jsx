@@ -410,7 +410,28 @@ export default function CheckinsPage() {
         )}
 
         {!loading && checkins.length > 0 && (
-          <table className="table" style={{ marginTop: 12 }}>
+
+        <div
+          className="table-wrapper"
+          style={{
+            marginTop: 12,
+            overflowX: "auto",
+            WebkitOverflowScrolling: "touch",
+            maxWidth: "100%",
+          }}
+        >
+
+           <table
+  className="table"
+  style={{
+    marginTop: 0,
+    width: "max-content",
+    minWidth: 720,
+    borderCollapse: "separate",
+    borderSpacing: 0,
+  }}
+>
+
             <thead>
               <tr>
                 <th>Hora</th>
@@ -440,6 +461,7 @@ export default function CheckinsPage() {
               ))}
             </tbody>
           </table>
+            </div>
         )}
       </div>
 

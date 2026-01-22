@@ -1093,3 +1093,28 @@ input:focus {
   outline: none;
   box-shadow: 0 0 0 1px rgba(56,189,248,0.6), 0 0 18px rgba(56,189,248,0.35);
 }
+
+.main-area {
+  min-width: 0;           /* <-- CLAVE para que overflow-x interno funcione */
+  overflow-x: hidden;     /* opcional, evita scroll global raro */
+}
+.page-content {
+  min-width: 0;           /* también ayuda */
+}
+.card {
+  min-width: 0;           /* por si una card tiene contenido ancho */
+}
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.table-wrapper .table {
+  width: max-content;   /* <- para que la tabla crezca por contenido */
+  min-width: 720px;
+}
+
