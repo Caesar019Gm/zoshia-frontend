@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import apiClient from "../api/client";
 import { Scanner } from "@yudiel/react-qr-scanner";
+import { useHardwareQrKeyboard } from "../hooks/useHardwareQrKeyboard";
 
 const API_BASE =
   (import.meta?.env?.VITE_API_BASE_URL || "").trim() || "http://localhost:4000";
@@ -66,15 +67,8 @@ export default function ScanCheckinPage() {
   const [status, setStatus] = useState(null);
   const [sending, setSending] = useState(false);
 
-  // buffer para lector físico (teclado)
-  const buffer = useRef("");
   const lastTokenRef = useRef("");
   const lastTsRef = useRef(0);
-
-  // heurística de “scanner teclado” (para no procesar texto humano normal)
-  const keyBurst = useRef({ startedAt: 0, lastAt: 0, count: 0 });
-
-  // timer para auto-hide
   const hideTimerRef = useRef(null);
 
   const AUTO_OK_MS = 6000;
@@ -87,7 +81,6 @@ export default function ScanCheckinPage() {
     hideTimerRef.current = window.setTimeout(() => setStatus(null), ms);
   }, []);
 
-  // cleanup timers al desmontar
   useEffect(() => {
     return () => {
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
@@ -112,10 +105,31 @@ export default function ScanCheckinPage() {
         const res = await apiClient.post("/checkin", { qrToken: value });
         const data = res.data;
 
+        const daysLeftRaw = data?.daysLeft;
+        const daysLeft =
+          daysLeftRaw === null || daysLeftRaw === undefined
+            ? null
+            : Number(daysLeftRaw);
+
+        const isExpired =
+          daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft < 0;
+
+        const expiringSoon =
+          daysLeft !== null &&
+          !Number.isNaN(daysLeft) &&
+          daysLeft >= 0 &&
+          daysLeft <= 3;
+
+        const type = isExpired ? "error" : expiringSoon ? "warning" : "ok";
+
         setStatusAuto(
           {
-            type: "ok",
-            title: "ACCESO PERMITIDO",
+            type,
+            title: isExpired
+              ? "VENCIDA"
+              : expiringSoon
+              ? "ACCESO PERMITIDO (POR VENCER)"
+              : "ACCESO PERMITIDO",
             member: data.member || null,
             info: {
               membership: data.membership,
@@ -124,10 +138,12 @@ export default function ScanCheckinPage() {
               daysLeft: data.daysLeft,
             },
           },
-          AUTO_OK_MS
+          type === "ok" ? AUTO_OK_MS : type === "warning" ? AUTO_WARN_MS : AUTO_ERR_MS
         );
 
-        beep({ times: 1, frequency: 880 });
+        if (type === "ok") beep({ times: 1, frequency: 880 });
+        else if (type === "warning") beep({ times: 2, frequency: 740 });
+        else beep({ times: 1, frequency: 220, duration: 0.14 });
       } catch (err) {
         console.error(err);
         const code = err?.response?.data?.error;
@@ -190,63 +206,21 @@ export default function ScanCheckinPage() {
     [sending, setStatusAuto]
   );
 
-  // ✅ 1) Lector físico (como teclado) - con heurística
-  useEffect(() => {
-    const handleKey = (e) => {
-      // Si el usuario está escribiendo en un input real, no lo interceptamos
-      const t = e.target;
-      const tag = t?.tagName?.toLowerCase();
-      const isTypingField =
-        tag === "input" || tag === "textarea" || t?.isContentEditable;
+  // ✅ Lector HID (teclado) -> reusa la misma función
+  const onHidToken = useCallback(
+    (token) => {
+      if (!token) return;
+      sendCheckin(token);
+    },
+    [sendCheckin]
+  );
 
-      // Si hay inputs reales en pantalla, mejor no capturar.
-      // (En esta página casi no aplica, pero te ahorra bugs si cambias layout)
-      if (isTypingField) return;
+  useHardwareQrKeyboard({
+    enabled: !sending,
+    onToken: onHidToken,
+  });
 
-      const now = Date.now();
-
-      // el lector manda caracteres + Enter al final
-      if (e.key === "Enter") {
-        const token = buffer.current.replace(/\r?\n/g, "");
-        buffer.current = "";
-
-        // validación “scanner-like”: burst rápido o token largo
-        const burst = keyBurst.current;
-        const elapsed = burst.startedAt ? now - burst.startedAt : 9999;
-        const looksLikeScanner =
-          (burst.count >= 8 && elapsed <= 250) || token.length >= 16;
-
-        keyBurst.current = { startedAt: 0, lastAt: 0, count: 0 };
-
-        if (token && looksLikeScanner) sendCheckin(token);
-        return;
-      }
-
-      // solo acumulamos caracteres imprimibles
-      if (e.key.length === 1) {
-        // iniciar / actualizar burst
-        const burst = keyBurst.current;
-        const idle = burst.lastAt ? now - burst.lastAt : 9999;
-
-        if (!burst.startedAt || idle > 120) {
-          keyBurst.current = { startedAt: now, lastAt: now, count: 1 };
-          buffer.current = e.key; // reinicia buffer
-        } else {
-          keyBurst.current = {
-            startedAt: burst.startedAt,
-            lastAt: now,
-            count: burst.count + 1,
-          };
-          buffer.current += e.key;
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [sendCheckin]);
-
-  // ✅ 2) Escaneo con cámara
+  // ✅ Cámara
   const handleCameraScan = useCallback(
     (results) => {
       if (!results || results.length === 0) return;
@@ -282,7 +256,6 @@ export default function ScanCheckinPage() {
           <Scanner
             onScan={handleCameraScan}
             scanDelay={800}
-            // si está enviando, no quieras que la cámara dispare más callbacks
             paused={sending}
             components={{ audio: true, torch: true }}
             styles={{

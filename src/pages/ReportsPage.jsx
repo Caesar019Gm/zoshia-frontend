@@ -45,6 +45,7 @@ export default function ReportsPage() {
   // export
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  
 
   // 🔒 Para evitar que respuestas viejas pisen las nuevas (race)
   const lastReqIdRef = useRef(0);
@@ -347,7 +348,7 @@ export default function ReportsPage() {
               <tbody>
                 {sales.map((s) => (
                   <tr key={s.id}>
-                    <td>{formatDateTime(s.createdAt)}</td>
+                    <td>{formatDateTime(s.paidAt || s.createdAt)}</td>
                     <td>{s.memberName || "—"}</td>
                     <td>{s.planName || "—"}</td>
                     <td>{s.paymentMethod}</td>

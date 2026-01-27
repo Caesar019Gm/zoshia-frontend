@@ -1,5 +1,5 @@
 // src/pages/NewSalePage.jsx
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
 
@@ -8,6 +8,10 @@ function formatCurrencyMXN(value) {
     style: "currency",
     currency: "MXN",
   }).format(value);
+}
+
+function todayYYYYMMDD() {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function NewSalePage() {
@@ -28,6 +32,15 @@ function NewSalePage() {
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [cashGiven, setCashGiven] = useState("");
   const [notes, setNotes] = useState("");
+
+  const idemKeyRef = useRef(
+  (crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`).toString()
+);
+
+
+  // ✅ NUEVO: fecha efectiva del pago (YYYY-MM-DD)
+  const [paidAt, setPaidAt] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,7 +49,7 @@ function NewSalePage() {
     const raw = String(cashGiven ?? "").trim();
     if (raw === "") return null;
 
-    const cg = Number(raw);
+    const cg = Number(raw.replace(/,/g, ""));
     if (!Number.isFinite(cg)) return null;
     if (cg < planPriceMXN) return null;
 
@@ -52,10 +65,24 @@ function NewSalePage() {
       return;
     }
 
+    // ✅ Validación fecha (opcional pero útil)
+    if (paidAt) {
+      // paidAt viene "YYYY-MM-DD"
+      const d = new Date(paidAt);
+      if (Number.isNaN(d.getTime())) {
+        setError("La fecha del pago no es válida.");
+        return;
+      }
+      if (paidAt > todayYYYYMMDD()) {
+        setError("No puedes registrar pagos con fecha futura.");
+        return;
+      }
+    }
+
     // ✅ BLOQUEO: efectivo menor al monto
     if (paymentMethod === "cash") {
       const raw = String(cashGiven ?? "").trim();
-      const cg = Number(raw);
+      const cg = Number(raw.replace(/,/g, ""));
 
       if (raw === "" || !Number.isFinite(cg)) {
         setError("Ingresa el efectivo recibido.");
@@ -73,56 +100,64 @@ function NewSalePage() {
 
       let finalNotes = notes;
 
-if (paymentMethod === "cash") {
-  const cg = Number(String(cashGiven ?? "").trim());
-  if (Number.isFinite(cg)) {
-    const extraCash = `Efectivo recibido: $${cg.toFixed(2)} MXN`;
-    finalNotes = finalNotes ? `${finalNotes} | ${extraCash}` : extraCash;
-  }
+      if (paymentMethod === "cash") {
+        const cg = Number(String(cashGiven ?? "").trim().replace(/,/g, ""));
+        if (Number.isFinite(cg)) {
+          const extraCash = `Efectivo recibido: $${cg.toFixed(2)} MXN`;
+          finalNotes = finalNotes ? `${finalNotes} | ${extraCash}` : extraCash;
+        }
 
-  if (change !== null) {
-    const extraChange = `Cambio entregado: $${change} MXN`;
-    finalNotes = finalNotes ? `${finalNotes} | ${extraChange}` : extraChange;
-  }
-}
+        if (change !== null) {
+          const extraChange = `Cambio entregado: $${change} MXN`;
+          finalNotes = finalNotes ? `${finalNotes} | ${extraChange}` : extraChange;
+        }
+      }
 
       const payload = {
-        membershipId,          // ✅ ID real (backend)
-        amountCents: planPriceCents,
-        paymentMethod,         // cash | transfer | card
-        notes: finalNotes,
-      };
+  membershipId,
+  amountCents: planPriceCents,
+  paymentMethod,
+  notes: finalNotes,
+  paidAt: paidAt || undefined,
+  idempotencyKey: idemKeyRef.current, // ✅ NUEVO
+};
+
 
       const res = await apiClient.post("/sales", payload);
       const sale = res.data;
 
       navigate(`/ticket-preview?saleId=${sale.id}`);
     } catch (err) {
-      console.error(err);
-      setError("No se pudo registrar el pago.");
-    } finally {
-      setLoading(false);
-    }
+  console.error("POST /sales failed:", err);
+
+  const status = err?.response?.status;
+  const data = err?.response?.data;
+
+  if (data?.message) {
+    setError(data.message);
+  } else if (data?.error) {
+    setError(`Error (${status || "?"}): ${data.error}`);
+  } else {
+    setError("No se pudo registrar el pago.");
+  }
+} finally {
+  setLoading(false);
+}
+
   };
 
   return (
     <div className="page-content">
       <h1 className="page-title">Registrar pago</h1>
-      <p className="page-subtitle">
-        Captura el pago de la membresía y genera el ticket.
-      </p>
+      <p className="page-subtitle">Captura el pago de la membresía y genera el ticket.</p>
 
       {error && <p style={{ color: "salmon", marginTop: 8 }}>{error}</p>}
 
-      <form
-        onSubmit={handleSubmit}
-        className="card"
-        style={{ maxWidth: 480, marginTop: 16 }}
-      >
+      <form onSubmit={handleSubmit} className="card" style={{ maxWidth: 480, marginTop: 16 }}>
         <div className="form-grid" style={{ gridTemplateColumns: "1fr" }}>
           {/* ✅ SOLO nombre de la membresía */}
           <label>
-            Membresia
+            Membresía
             <input value={planNameParam || "—"} readOnly disabled />
           </label>
 
@@ -131,12 +166,11 @@ if (paymentMethod === "cash") {
             <input value={planPriceMXN.toFixed(2)} readOnly disabled />
           </label>
 
+    
+
           <label>
-            Metodo de pago
-            <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-            >
+            Método de pago
+            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
               <option value="cash">Efectivo</option>
               <option value="transfer">Transferencia</option>
               <option value="card">Tarjeta</option>
@@ -148,18 +182,17 @@ if (paymentMethod === "cash") {
               <label>
                 Efectivo recibido
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   value={cashGiven}
                   onChange={(e) => setCashGiven(e.target.value)}
-                  min={planPriceMXN}
-                  step="0.01"
+                  placeholder="Ej. 2000"
                 />
               </label>
 
               <div>
                 <p style={{ fontWeight: "bold" }}>
-                  Cambio:{" "}
-                  {change !== null ? formatCurrencyMXN(Number(change)) : "—"}
+                  Cambio: {change !== null ? formatCurrencyMXN(Number(change)) : "—"}
                 </p>
                 <p style={{ fontSize: 11, color: "#6b7280" }}>
                   Este cálculo es solo de ayuda visual; no afecta los reportes.
@@ -179,12 +212,7 @@ if (paymentMethod === "cash") {
           </label>
         </div>
 
-        <button
-          type="submit"
-          className="primary-btn"
-          style={{ marginTop: 16 }}
-          disabled={loading}
-        >
+        <button type="submit" className="primary-btn" style={{ marginTop: 16 }} disabled={loading}>
           {loading ? "Guardando..." : "Registrar pago"}
         </button>
       </form>

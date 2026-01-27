@@ -333,7 +333,13 @@ function MembersPage() {
                         {copied === m.id ? "✓ Copiado" : "Copiar"}
                       </button>
                     </td>
-                    <td>{m.status}</td>
+                    <td>
+                      {m.memberStatus !== "active"
+                        ? "Bloqueado"
+                        : m.accessStatus === "active"
+                          ? "Activo"
+                          : "Sin membresía"}
+                    </td>
                     <td>{formatDate(m.createdAt)}</td>
                     <td>
                       <Link
