@@ -39,7 +39,9 @@ function NewSalePage() {
 
 
   // ✅ NUEVO: fecha efectiva del pago (YYYY-MM-DD)
-  const [paidAt, setPaidAt] = useState("");
+  const paidAtParam = searchParams.get("paidAt") || "";
+const [paidAt, setPaidAt] = useState(paidAtParam);
+
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -118,7 +120,7 @@ function NewSalePage() {
   amountCents: planPriceCents,
   paymentMethod,
   notes: finalNotes,
-  paidAt: paidAt || null,
+  paidAt: paidAt ? paidAt : undefined,  // ✅ aquí
   idempotencyKey: idemKeyRef.current, // ✅ NUEVO
 };
 
@@ -165,6 +167,17 @@ function NewSalePage() {
             Monto (MXN)
             <input value={planPriceMXN.toFixed(2)} readOnly disabled />
           </label>
+
+          <label>
+          Fecha del pago (opcional)
+          <input
+            type="date"
+            value={paidAt}
+            onChange={(e) => setPaidAt(e.target.value)}
+            max={todayYYYYMMDD()}
+          />
+        </label>
+
           
 
     
@@ -216,6 +229,7 @@ function NewSalePage() {
         <button type="submit" className="primary-btn" style={{ marginTop: 16 }} disabled={loading}>
           {loading ? "Guardando..." : "Registrar pago"}
         </button>
+        
       </form>
     </div>
   );

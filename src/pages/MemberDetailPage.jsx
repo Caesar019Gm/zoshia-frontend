@@ -283,6 +283,55 @@ export default function MemberDetailPage() {
       setAssignLoading(false);
     }
   };
+  const createMembership = async () => {
+  const payload = {
+    memberId,
+    planId: Number(assignForm.planId),
+    startDate: assignForm.startDate || undefined,
+  };
+
+  const res = await apiClient.post("/memberships", payload);
+  return res.data; // { membership, plan }
+};
+
+const handleAssignAndCharge = async (e) => {
+  e.preventDefault();
+  if (!assignForm.planId) return;
+
+  try {
+    setAssignLoading(true);
+    setAssignError(null);
+
+    const data = await createMembership();
+
+    const msId = data?.membership?.id;
+    const priceCents = data?.plan?.priceCents;
+    const planName = data?.plan?.name || "";
+    const startDate = data?.membership?.startDate
+      ? String(data.membership.startDate).slice(0, 10)
+      : (assignForm.startDate || "");
+
+    if (!msId || !priceCents) {
+      setAssignError("Se creó la membresía, pero faltan datos para registrar el pago (id/price).");
+      return;
+    }
+
+    const params = new URLSearchParams();
+    params.set("membershipId", String(msId));
+    params.set("amountCents", String(priceCents));
+    params.set("planName", planName);
+    if (startDate) params.set("paidAt", startDate); // ✅ se pre-llena fecha de pago
+
+    navigate(`/new-sale?${params.toString()}`);
+  } catch (err) {
+    console.error(err);
+    setAssignError("No se pudo crear la membresía y cobrar.");
+  } finally {
+    setAssignLoading(false);
+  }
+};
+
+  
 
   const handleDownloadQR = () => {
     const canvas = document.getElementById("member-qr-canvas");
@@ -521,7 +570,6 @@ export default function MemberDetailPage() {
 
             {plans.length > 0 && (
               <form
-                onSubmit={handleAssignMembership}
                 className="form-grid"
                 style={{ marginTop: 12 }}
               >
@@ -559,15 +607,26 @@ export default function MemberDetailPage() {
                   />
                 </label>
 
-                <div style={{ display: "flex", alignItems: "flex-end" }}>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 10 }}>
+                 <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={assignLoading || !assignForm.planId}
+                  onClick={handleAssignMembership}
+                >
+                  {assignLoading ? "Asignando…" : "Asignar membresía"}
+                </button>
+
                   <button
-                    type="submit"
-                    className="primary-btn"
-                    disabled={assignLoading || !assignForm.planId}
-                  >
-                    {assignLoading ? "Asignando…" : "Asignar membresía"}
-                  </button>
-                </div>
+                type="button"
+                className="secondary-btn"
+                disabled={assignLoading || !assignForm.planId}
+                onClick={handleAssignAndCharge}
+              >
+                {assignLoading ? "Creando…" : "Crear y cobrar"}
+              </button>
+              </div>
+
               </form>
             )}
 
@@ -610,26 +669,27 @@ export default function MemberDetailPage() {
                         </td>
                         <td>{m.status}</td>
                         <td>
-                          <button
-                            type="button"
-                            className="secondary-btn"
-                            onClick={() => {
-                              const params = new URLSearchParams();
-                              params.set("membershipId", String(m.id));
+                         <button
+                          type="button"
+                          className="secondary-btn"
+                          disabled={m.status === "expired"}
+                          title={m.status === "expired" ? "Esta membresía ya expiró. Crea/renueva una nueva." : ""}
+                          onClick={() => {
+                            const params = new URLSearchParams();
+                            params.set("membershipId", String(m.id));
 
-                              if (m.priceCents != null) {
-                                params.set("amountCents", String(m.priceCents));
-                              }
+                            if (m.priceCents != null) params.set("amountCents", String(m.priceCents));
 
-                              params.set("memberId", String(member.id));
-                              params.set("memberName", member.fullName || "");
-                              params.set("planName", m.planName || "");
+                            params.set("memberId", String(member.id));
+                            params.set("memberName", member.fullName || "");
+                            params.set("planName", m.planName || "");
+                            params.set("membershipStatus", m.status || ""); // opcional (para doble bloqueo)
+                            navigate(`/new-sale?${params.toString()}`);
+                          }}
+                        >
+                          Registrar pago
+                        </button>
 
-                              navigate(`/new-sale?${params.toString()}`);
-                            }}
-                          >
-                            Registrar pago
-                          </button>
                         </td>
                       </tr>
                     ))}
