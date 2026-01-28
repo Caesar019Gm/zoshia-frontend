@@ -118,7 +118,7 @@ function NewSalePage() {
   amountCents: planPriceCents,
   paymentMethod,
   notes: finalNotes,
-  paidAt: paidAt || undefined,
+  paidAt: paidAt || null,
   idempotencyKey: idemKeyRef.current, // ✅ NUEVO
 };
 
@@ -165,6 +165,7 @@ function NewSalePage() {
             Monto (MXN)
             <input value={planPriceMXN.toFixed(2)} readOnly disabled />
           </label>
+          
 
     
 

@@ -89,6 +89,7 @@ function normalizeHistory(data) {
     amountCents: s.amountCents ?? s.amount_cents,
     paymentMethod: s.paymentMethod ?? s.payment_method,
     notes: s.notes,
+    paidAt: s.paidAt ?? s.paid_at,     // ✅ agrega esto
     createdAt: s.createdAt ?? s.created_at,
     planName: s.planName ?? s.plan_name,
   }));
@@ -664,7 +665,7 @@ export default function MemberDetailPage() {
                   <tbody>
                     {sales.map((s) => (
                       <tr key={s.id}>
-                        <td>{formatDateTime(s.createdAt)}</td>
+                        <td>{formatDateTime(s.paidAt || s.createdAt)}</td>
                         <td>{s.planName || "—"}</td>
                         <td>{s.paymentMethod}</td>
                         <td>{`$${(s.amountCents / 100).toFixed(2)} MXN`}</td>
