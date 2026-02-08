@@ -25,6 +25,8 @@ function formatCurrencyMXN(cents) {
 
 export default function ReportsPage() {
   // filtros
+  const [plans, setPlans] = useState([]);
+  const [planId, setPlanId] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("all");
@@ -52,12 +54,14 @@ export default function ReportsPage() {
 
   // ✅ Params unificados para lista y export
   const filtersParams = useMemo(() => {
-    const params = {};
-    if (from) params.from = from;
-    if (to) params.to = to;
-    if (paymentMethod !== "all") params.paymentMethod = paymentMethod;
-    return params;
-  }, [from, to, paymentMethod]);
+  const params = {};
+  if (from) params.from = from;
+  if (to) params.to = to;
+  if (paymentMethod !== "all") params.paymentMethod = paymentMethod;
+  if (planId !== "all") params.planId = planId; // 👈 clave
+  return params;
+}, [from, to, paymentMethod, planId]);
+
 
   const loadBillingStatus = useCallback(async () => {
     try {
@@ -71,6 +75,19 @@ export default function ReportsPage() {
       setPlanLoading(false);
     }
   }, []);
+
+  const loadPlans = useCallback(async () => {
+  try {
+    const res = await apiClient.get("/plans");
+    // opcional: filtrar archivados
+    const list = Array.isArray(res.data) ? res.data : [];
+    setPlans(list.filter(p => p.isActive)); // o quita esto si quieres ver todos
+  } catch (err) {
+    console.error("No se pudieron cargar los planes", err);
+    setPlans([]);
+  }
+}, []);
+
 
   const loadSales = useCallback(async () => {
     const reqId = ++lastReqIdRef.current;
@@ -104,6 +121,7 @@ export default function ReportsPage() {
     if (from) parts.push(`from-${from}`);
     if (to) parts.push(`to-${to}`);
     if (paymentMethod !== "all") parts.push(paymentMethod);
+    if (planId !== "all") parts.push(`plan-${planId}`);
 
     return `${parts.join("_")}.xlsx`;
   };
@@ -152,11 +170,12 @@ export default function ReportsPage() {
 
   useEffect(() => {
     loadBillingStatus();
+    loadPlans();
     loadSales();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  
 
-  const totalSales = stats?.totalSales || 0;
 
   return (
     <div className="page-wrap">
@@ -238,6 +257,19 @@ export default function ReportsPage() {
           </label>
 
           <label>
+            Plan
+            <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
+              <option value="all">Todos</option>
+              {plans.map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+
+          <label>
             Método de pago
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
               <option value="all">Todos</option>
@@ -265,37 +297,31 @@ export default function ReportsPage() {
         </form>
       </div>
 
-      {/* Stats */}
-      {stats && (
-        <div
-          className="card"
-          style={{
-            marginTop: 16,
-            display: "grid",
-            gap: 12,
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-          }}
-        >
-          <div>
-            <h3 style={{ fontSize: 14, color: "#9ca3af" }}>Ventas de hoy</h3>
-            <p style={{ fontSize: 20, fontWeight: 600 }}>
-              {formatCurrencyMXN(stats.todayTotalCents)}
-            </p>
-          </div>
-
-          <div>
-            <h3 style={{ fontSize: 14, color: "#9ca3af" }}>Ventas este mes</h3>
-            <p style={{ fontSize: 20, fontWeight: 600 }}>
-              {formatCurrencyMXN(stats.monthTotalCents)}
-            </p>
-          </div>
-
-          <div>
-            <h3 style={{ fontSize: 14, color: "#9ca3af" }}>Pagos totales</h3>
-            <p style={{ fontSize: 20, fontWeight: 600 }}>{totalSales}</p>
-          </div>
+    {/* Stats (del periodo filtrado) */}
+    {stats && (
+      <div
+        className="card"
+        style={{
+          marginTop: 16,
+          display: "grid",
+          gap: 12,
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+        }}
+      >
+        <div>
+          <h3 style={{ fontSize: 14, color: "#9ca3af" }}>Pagos (filtrados)</h3>
+          <p style={{ fontSize: 20, fontWeight: 600 }}>{stats.totalSales ?? 0}</p>
         </div>
-      )}
+
+        <div>
+          <h3 style={{ fontSize: 14, color: "#9ca3af" }}>Ingresos (filtrados)</h3>
+          <p style={{ fontSize: 20, fontWeight: 600 }}>
+            {formatCurrencyMXN(stats.totalCents ?? 0)}
+          </p>
+        </div>
+      </div>
+    )}
+
 
       {loading && (
         <div className="card" style={{ marginTop: 16 }}>
