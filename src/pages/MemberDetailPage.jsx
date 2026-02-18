@@ -73,6 +73,7 @@ function normalizeHistory(data) {
     endDate: m.endDate ?? m.end_date,
     remainingSessions: m.remainingSessions ?? m.remaining_sessions,
     status: m.status,
+    hasPayment: m.hasPayment ?? m.has_payment,
   }));
 
   const checkins = (data?.checkins || []).map((c) => ({
@@ -117,6 +118,34 @@ export default function MemberDetailPage() {
     () => plans.filter((p) => p.isActive !== false),
     [plans]
   );
+  const thStyle = {
+  textAlign: "left",
+  fontWeight: 700,
+  fontSize: 12,
+  letterSpacing: "0.02em",
+  padding: "12px 14px",
+  borderBottom: "1px solid #1f2937",
+  background: "#0f172a",
+  color: "#e5e7eb",
+  whiteSpace: "nowrap",
+};
+
+const tdStyle = {
+  padding: "12px 14px",
+  borderBottom: "1px solid #111827",
+  color: "#e5e7eb",
+  fontSize: 13,
+  verticalAlign: "middle",
+};
+
+const tdEllipsis = {
+  ...tdStyle,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+
+const trStyle = {};
 
   const [editForm, setEditForm] = useState({
     fullName: "",
@@ -258,32 +287,30 @@ export default function MemberDetailPage() {
     }
   };
 
-  const handleAssignMembership = async (e) => {
-    e.preventDefault();
-    if (!assignForm.planId) return;
+  const handleAssignMembership = async () => {
+  if (!assignForm.planId) return;
 
-    try {
-      setAssignLoading(true);
-      setAssignError(null);
+  try {
+    setAssignLoading(true);
+    setAssignError(null);
 
-      const payload = {
-        memberId: memberId,
-        planId: Number(assignForm.planId),
-        startDate: assignForm.startDate || undefined,
-      };
+    const payload = {
+      memberId,
+      planId: Number(assignForm.planId),
+      startDate: assignForm.startDate || undefined,
+    };
 
-      await apiClient.post("/memberships", payload);
-      await fetchHistory();
-
-      setAssignForm({ planId: "", startDate: "" });
-    } catch (err) {
-      console.error(err);
-      setAssignError("No se pudo asignar la membresía.");
-    } finally {
-      setAssignLoading(false);
-    }
-  };
-  const createMembership = async () => {
+    await apiClient.post("/memberships", payload);
+    await fetchHistory();
+    setAssignForm({ planId: "", startDate: "" });
+  } catch (err) {
+    console.error(err);
+    setAssignError("No se pudo asignar la membresía.");
+  } finally {
+    setAssignLoading(false);
+  }
+};
+const createMembership = async () => {
   const payload = {
     memberId,
     planId: Number(assignForm.planId),
@@ -291,11 +318,9 @@ export default function MemberDetailPage() {
   };
 
   const res = await apiClient.post("/memberships", payload);
-  return res.data; // { membership, plan }
+  return res.data; // { membership, plan } (según tu backend)
 };
-
-const handleAssignAndCharge = async (e) => {
-  e.preventDefault();
+const handleAssignAndCharge = async () => {
   if (!assignForm.planId) return;
 
   try {
@@ -305,11 +330,13 @@ const handleAssignAndCharge = async (e) => {
     const data = await createMembership();
 
     const msId = data?.membership?.id;
-    const priceCents = data?.plan?.priceCents;
+    const priceCents = data?.plan?.priceCents ?? data?.plan?.price_cents;
     const planName = data?.plan?.name || "";
-    const startDate = data?.membership?.startDate
-      ? String(data.membership.startDate).slice(0, 10)
-      : (assignForm.startDate || "");
+
+    const startDate =
+      data?.membership?.startDate
+        ? String(data.membership.startDate).slice(0, 10)
+        : (assignForm.startDate || "");
 
     if (!msId || !priceCents) {
       setAssignError("Se creó la membresía, pero faltan datos para registrar el pago (id/price).");
@@ -320,7 +347,7 @@ const handleAssignAndCharge = async (e) => {
     params.set("membershipId", String(msId));
     params.set("amountCents", String(priceCents));
     params.set("planName", planName);
-    if (startDate) params.set("paidAt", startDate); // ✅ se pre-llena fecha de pago
+    if (startDate) params.set("paidAt", startDate);
 
     navigate(`/new-sale?${params.toString()}`);
   } catch (err) {
@@ -572,6 +599,7 @@ const handleAssignAndCharge = async (e) => {
               <form
                 className="form-grid"
                 style={{ marginTop: 12 }}
+                onSubmit={(e) => e.preventDefault()}
               >
                 <label>
                   Plan
@@ -635,150 +663,302 @@ const handleAssignAndCharge = async (e) => {
             )}
           </div>
 
-          {/* === Membresías === */}
-          <div className="card" style={{ marginTop: 24 }}>
-            <h2>Membresías</h2>
+      {/* === Membresías === */}
+<div className="card" style={{ marginTop: 24 }}>
+  <h2>Membresías</h2>
 
-            {memberships.length === 0 && (
-              <p style={{ marginTop: 8 }}>
-                Este miembro aún no tiene membresías registradas.
-              </p>
-            )}
+  {memberships.length === 0 && (
+    <p style={{ marginTop: 8 }}>
+      Este miembro aún no tiene membresías registradas.
+    </p>
+  )}
 
-            {memberships.length > 0 && (
-              <div className="table-wrapper" style={{ marginTop: 12 }}>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Plan</th>
-                      <th>Inicio</th>
-                      <th>Fin</th>
-                      <th>Sesiones restantes</th>
-                      <th>Estado</th>
-                      <th>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {memberships.map((m) => (
-                      <tr key={m.id}>
-                        <td>{m.planName}</td>
-                        <td>{formatDate(m.startDate)}</td>
-                        <td>{formatDate(m.endDate)}</td>
-                        <td>
-                          {m.remainingSessions == null ? "—" : m.remainingSessions}
-                        </td>
-                        <td>{m.status}</td>
-                        <td>
-                         <button
-                          type="button"
-                          className="secondary-btn"
-                          disabled={m.status === "expired"}
-                          title={m.status === "expired" ? "Esta membresía ya expiró. Crea/renueva una nueva." : ""}
-                          onClick={() => {
-                            const params = new URLSearchParams();
-                            params.set("membershipId", String(m.id));
+  {memberships.length > 0 && (
+    <div
+      className="table-wrapper"
+      style={{
+        marginTop: 12,
+        overflowX: "auto",
+        borderRadius: 12,
+        border: "1px solid #1f2937",
+      }}
+    >
+      <table
+        className="table"
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          tableLayout: "fixed",
+          minWidth: 900,
+        }}
+      >
+        {/* 🔒 Proporciones fijas por columna */}
+        <colgroup>
+          <col style={{ width: "26%" }} /> {/* Plan */}
+          <col style={{ width: "20%" }} /> {/* Inicio */}
+          <col style={{ width: "20%" }} /> {/* Fin */}
+          <col style={{ width: "16%" }} /> {/* Sesiones */}
+          <col style={{ width: "12%" }} /> {/* Estado */}
+          <col style={{ width: "18%" }} /> {/* Acciones */}
+        </colgroup>
 
-                            if (m.priceCents != null) params.set("amountCents", String(m.priceCents));
+        <thead>
+          <tr>
+            <th style={thStyle}>Plan</th>
+            <th style={thStyle}>Inicio</th>
+            <th style={thStyle}>Fin</th>
+            <th style={{ ...thStyle, textAlign: "right" }}>Sesiones</th>
+            <th style={thStyle}>Estado</th>
+            <th style={{ ...thStyle, textAlign: "right" }}>Acciones</th>
+          </tr>
+        </thead>
 
-                            params.set("memberId", String(member.id));
-                            params.set("memberName", member.fullName || "");
-                            params.set("planName", m.planName || "");
-                            params.set("membershipStatus", m.status || ""); // opcional (para doble bloqueo)
-                            navigate(`/new-sale?${params.toString()}`);
-                          }}
-                        >
-                          Registrar pago
-                        </button>
+        <tbody>
+          {memberships.map((m) => (
+            <tr key={m.id} style={trStyle}>
+              {/* Plan con ellipsis para que no “reviente” la tabla */}
+              <td style={tdEllipsis} title={m.planName || ""}>
+                {m.planName}
+              </td>
 
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+              <td style={tdStyle}>{formatDate(m.startDate)}</td>
+              <td style={tdStyle}>{formatDate(m.endDate)}</td>
 
-          {/* === Pagos del miembro === */}
-          <div className="card" style={{ marginTop: 24 }}>
-            <h2>Pagos del miembro</h2>
+              <td
+                style={{
+                  ...tdStyle,
+                  textAlign: "right",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {m.remainingSessions == null ? "—" : m.remainingSessions}
+              </td>
 
-            {sales.length === 0 && (
-              <p style={{ marginTop: 8 }}>
-                Este miembro aún no tiene pagos registrados.
-              </p>
-            )}
+              <td style={tdStyle}>
+                {/* Badge simple, no estira */}
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    border: "1px solid #334155",
+                    color: "#e5e7eb",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {m.status}
+                </span>
+              </td>
 
-            {sales.length > 0 && (
-              <div className="table-wrapper" style={{ marginTop: 12 }}>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Fecha</th>
-                      <th>Plan</th>
-                      <th>Método</th>
-                      <th>Monto</th>
-                      <th>Notas</th>
-                      <th>Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sales.map((s) => (
-                      <tr key={s.id}>
-                        <td>{formatDateTime(s.paidAt || s.createdAt)}</td>
-                        <td>{s.planName || "—"}</td>
-                        <td>{s.paymentMethod}</td>
-                        <td>{`$${(s.amountCents / 100).toFixed(2)} MXN`}</td>
-                        <td>{s.notes || "—"}</td>
-                        <td>
-                          <Link
-                            to={`/ticket-preview?saleId=${s.id}`}
-                            className="secondary-btn"
-                          >
-                            Ver ticket
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+              <td style={{ ...tdStyle, textAlign: "right" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <button
+  type="button"
+  className="secondary-btn"
+  disabled={m.status === "expired" || m.hasPayment}
+  title={
+    m.status === "expired"
+      ? "Esta membresía ya expiró. Crea una nueva."
+      : m.hasPayment
+        ? "Esta membresía ya tiene un pago registrado."
+        : ""
+  }
+  onClick={() => {
+    if (m.hasPayment || m.status === "expired") return;
 
+    const params = new URLSearchParams();
+    params.set("membershipId", String(m.id));
+
+    if (m.priceCents != null) {
+      params.set("amountCents", String(m.priceCents));
+    }
+
+    params.set("memberId", String(member.id));
+    params.set("memberName", member.fullName || "");
+    params.set("planName", m.planName || "");
+    params.set("membershipStatus", m.status || "");
+
+    navigate(`/new-sale?${params.toString()}`);
+  }}
+>
+  {m.hasPayment ? "Pagado" : "Registrar pago"}
+</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</div>
+
+         {/* === Pagos del miembro === */}
+<div className="card" style={{ marginTop: 24 }}>
+  <h2>Pagos del miembro</h2>
+
+  {sales.length === 0 && (
+    <p style={{ marginTop: 8 }}>
+      Este miembro aún no tiene pagos registrados.
+    </p>
+  )}
+
+  {sales.length > 0 && (
+    <div
+      className="table-wrapper"
+      style={{
+        marginTop: 12,
+        overflowX: "auto",
+        borderRadius: 12,
+        border: "1px solid #1f2937",
+      }}
+    >
+      <table
+        className="table"
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          tableLayout: "fixed",
+          minWidth: 920,
+        }}
+      >
+        {/* 🔒 Proporciones */}
+        <colgroup>
+          <col style={{ width: "18%" }} /> {/* Fecha */}
+          <col style={{ width: "22%" }} /> {/* Plan */}
+          <col style={{ width: "14%" }} /> {/* Método */}
+          <col style={{ width: "14%" }} /> {/* Monto */}
+          <col style={{ width: "20%" }} /> {/* Notas */}
+          <col style={{ width: "12%" }} /> {/* Acciones */}
+        </colgroup>
+
+        <thead>
+          <tr>
+            <th style={thStyle}>Fecha</th>
+            <th style={thStyle}>Plan</th>
+            <th style={thStyle}>Método</th>
+            <th style={{ ...thStyle, textAlign: "right" }}>Monto</th>
+            <th style={thStyle}>Notas</th>
+            <th style={{ ...thStyle, textAlign: "right" }}>Acciones</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {sales.map((s) => (
+            <tr key={s.id}>
+              <td style={tdStyle}>
+                {formatDateTime(s.paidAt || s.createdAt)}
+              </td>
+
+              <td style={tdEllipsis} title={s.planName || ""}>
+                {s.planName || "—"}
+              </td>
+
+              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
+                {s.paymentMethod}
+              </td>
+
+              <td
+                style={{
+                  ...tdStyle,
+                  textAlign: "right",
+                  fontVariantNumeric: "tabular-nums",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {`$${(s.amountCents / 100).toFixed(2)} MXN`}
+              </td>
+
+              <td style={tdEllipsis} title={s.notes || ""}>
+                {s.notes || "—"}
+              </td>
+
+              <td style={{ ...tdStyle, textAlign: "right" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <Link
+                    to={`/ticket-preview?saleId=${s.id}`}
+                    className="secondary-btn"
+                    style={{ whiteSpace: "nowrap" }}
+                  >
+                    Ver ticket
+                  </Link>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</div>
           {/* === Últimos check-ins === */}
-          <div className="card" style={{ marginTop: 24, marginBottom: 24 }}>
-            <h2>Últimos check-ins</h2>
+<div className="card" style={{ marginTop: 24, marginBottom: 24 }}>
+  <h2>Últimos check-ins</h2>
 
-            {checkins.length === 0 && (
-              <p style={{ marginTop: 8 }}>
-                Este miembro todavía no tiene check-ins registrados.
-              </p>
-            )}
+  {checkins.length === 0 && (
+    <p style={{ marginTop: 8 }}>
+      Este miembro todavía no tiene check-ins registrados.
+    </p>
+  )}
 
-            {checkins.length > 0 && (
-              <div className="table-wrapper" style={{ marginTop: 12 }}>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Fecha / Hora</th>
-                      <th>Tipo</th>
-                      <th>Plan</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {checkins.map((c) => (
-                      <tr key={c.id}>
-                        <td>{formatDateTime(c.checkedAt)}</td>
-                        <td>{c.type}</td>
-                        <td>{c.planName || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+  {checkins.length > 0 && (
+    <div
+      className="table-wrapper"
+      style={{
+        marginTop: 12,
+        overflowX: "auto",
+        borderRadius: 12,
+        border: "1px solid #1f2937",
+      }}
+    >
+      <table
+        className="table"
+        style={{
+          width: "100%",
+          borderCollapse: "collapse",
+          tableLayout: "fixed",
+          minWidth: 680,
+        }}
+      >
+        {/* 🔒 Proporciones */}
+        <colgroup>
+          <col style={{ width: "34%" }} /> {/* Fecha/Hora */}
+          <col style={{ width: "18%" }} /> {/* Tipo */}
+          <col style={{ width: "48%" }} /> {/* Plan */}
+        </colgroup>
+
+        <thead>
+          <tr>
+            <th style={thStyle}>Fecha / Hora</th>
+            <th style={thStyle}>Tipo</th>
+            <th style={thStyle}>Plan</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {checkins.map((c) => (
+            <tr key={c.id}>
+              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
+                {formatDateTime(c.checkedAt)}
+              </td>
+
+              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
+                {c.type}
+              </td>
+
+              <td style={tdEllipsis} title={c.planName || ""}>
+                {c.planName || "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</div>
         </>
       )}
     </div>

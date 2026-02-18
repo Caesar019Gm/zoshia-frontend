@@ -24,6 +24,8 @@ function formatDateOnly(isoOrDate) {
 }
 
 export default function CheckinsPage() {
+  const [mode, setMode] = useState("entry"); // ✅ NUEVO: "entry" | "exit"
+
   const [qrToken, setQrToken] = useState("");
   const [statusBox, setStatusBox] = useState(null);
 
@@ -42,7 +44,6 @@ export default function CheckinsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  // evitar races cuando cambias fecha rápido
   const lastLoadIdRef = useRef(0);
 
   // auto-hide del status
@@ -72,7 +73,6 @@ export default function CheckinsPage() {
     }
   }
 
-  // 🔹 Cargar historial (por fecha opcional)
   async function loadCheckins(selectedDate = "") {
     const loadId = ++lastLoadIdRef.current;
 
@@ -84,9 +84,7 @@ export default function CheckinsPage() {
         params: selectedDate ? { date: selectedDate } : {},
       });
 
-      // si ya hubo otra petición después, ignoramos ésta
       if (loadId !== lastLoadIdRef.current) return;
-
       setCheckins(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       if (loadId !== lastLoadIdRef.current) return;
@@ -99,108 +97,108 @@ export default function CheckinsPage() {
   }
 
   useEffect(() => {
-    loadCheckins(); // hoy por defecto
+    loadCheckins();
     loadBillingStatus();
   }, []);
 
-  // 🔹 Registrar nuevo check-in
-  async function handleCheckin(e) {
+  // ✅ NUEVO: submit único para entrada/salida
+  async function handleSubmit(e) {
     e.preventDefault();
     const token = qrToken.trim();
     if (!token || submitting) return;
+
+    const endpoint = mode === "exit" ? "/checkout" : "/checkin";
 
     try {
       setSubmitting(true);
       setError(null);
 
-      const res = await apiClient.post("/checkin", { qrToken: token });
+      const res = await apiClient.post(endpoint, { qrToken: token });
       const data = res.data;
 
-      const memberLabel =
-        data?.member?.fullName || "Miembro (nombre visible en Premium)";
+      const memberLabel = data?.member?.fullName || "Miembro (nombre visible en Premium)";
 
-      setStatusAuto(
-        {
-          type: "success",
-          title: "ACCESO PERMITIDO",
-          message: memberLabel,
-          submessage:
-            `Plan: ${data.membership}` +
-            ` · Vence: ${
-              data.membershipEndDate
-                ? formatDateOnly(data.membershipEndDate)
-                : "Sin vencimiento"
-            }` +
-            `${
-              data.daysLeft === null || data.daysLeft === undefined
-                ? ""
-                : ` · Faltan: ${data.daysLeft} día(s)`
-            }`,
-        },
-        6000
-      );
+      if (mode === "exit") {
+        setStatusAuto(
+          {
+            type: "success",
+            title: "SALIDA REGISTRADA",
+            message: memberLabel,
+            submessage: "Salida registrada correctamente.",
+          },
+          4000
+        );
+      } else {
+        setStatusAuto(
+          {
+            type: "success",
+            title: "ENTRADA REGISTRADA",
+            message: memberLabel,
+            submessage:
+              `Plan: ${data.membership}` +
+              ` · Vence: ${
+                data.membershipEndDate ? formatDateOnly(data.membershipEndDate) : "Sin vencimiento"
+              }` +
+              `${
+                data.daysLeft === null || data.daysLeft === undefined
+                  ? ""
+                  : ` · Faltan: ${data.daysLeft} día(s)`
+              }`,
+          },
+          6000
+        );
+      }
 
       setQrToken("");
-
-      // Recargar lista manteniendo fecha seleccionada
       loadCheckins(date || "");
     } catch (err) {
       console.error(err);
-
       const apiError = err.response?.data?.error;
 
-      let title = "ACCESO DENEGADO";
-      let message = "No se pudo registrar la entrada.";
+      let title = mode === "exit" ? "SALIDA NO REGISTRADA" : "ENTRADA NO REGISTRADA";
+      let message = "No se pudo procesar el QR.";
       let submessage = "";
 
-      switch (apiError) {
-        case "invalid_qr_token":
-          message = "QR inválido.";
-          submessage = "Verifica que estés pegando el token completo.";
-          break;
-        case "member_not_found_or_inactive":
-          message = "Miembro no encontrado o está inactivo.";
-          submessage = "Verifica el QR o el estado del miembro.";
-          break;
-        case "no_active_membership":
-          message = "Sin membresía activa.";
-          submessage = "Asigna una membresía y registra el pago.";
-          break;
-        case "membership_expired":
-          message = "Membresía expirada.";
-          submessage = "Renueva el plan para permitir el acceso.";
-          break;
-        case "no_remaining_sessions":
-          message = "Sin sesiones disponibles.";
-          submessage = "Compra más sesiones para este miembro.";
-          break;
-        case "already_checked_in_today":
-          message = "Ya registró entrada hoy.";
-          submessage = "No se permite doble acceso el mismo día.";
-          break;
-        default:
-          message = "Error inesperado en el check-in.";
-          submessage = "Intenta de nuevo o contacta soporte.";
-          break;
+      // ✅ errores compartidos
+      if (apiError === "invalid_qr_token") {
+        message = "QR inválido.";
+        submessage = "Verifica que estés pegando el token completo.";
+      } else if (apiError === "member_not_found_or_inactive") {
+        message = "Miembro no encontrado o inactivo.";
+        submessage = "Verifica el QR o el estado del miembro.";
       }
 
-      setStatusAuto(
-        {
-          type: "error",
-          title,
-          message,
-          submessage,
-        },
-        6500
-      );
+      // ✅ errores específicos de ENTRADA
+      else if (mode === "entry" && apiError === "no_active_membership") {
+        message = "Sin membresía activa.";
+        submessage = "Asigna una membresía y registra el pago.";
+      } else if (mode === "entry" && apiError === "no_remaining_sessions") {
+        message = "Sin sesiones disponibles.";
+        submessage = "Compra más sesiones para este miembro.";
+      } else if (mode === "entry" && apiError === "already_checked_in_today") {
+        title = "ENTRADA YA REGISTRADA";
+        message = "Este miembro ya registró entrada hoy.";
+        submessage = "No se permite doble entrada el mismo día.";
+      }
 
-      setError("No se pudo registrar la entrada. Revisa el QR token.");
+      // ✅ errores específicos de SALIDA (tu backend ya los emite)
+      else if (mode === "exit" && apiError === "already_checked_out_today") {
+        title = "SALIDA YA REGISTRADA";
+        message = "Este miembro ya registró salida hoy.";
+        submessage = "No se permite doble salida el mismo día.";
+      } else if (mode === "exit" && apiError === "no_entry_today") {
+        title = "SIN ENTRADA HOY";
+        message = "No se puede registrar salida sin una entrada previa hoy.";
+        submessage = "Registra primero la entrada o verifica la fecha.";
+      }
+
+      setStatusAuto({ type: "error", title, message, submessage }, 6500);
+      setError(message);
     } finally {
       setSubmitting(false);
     }
   }
 
-  // 🔹 Exportar check-ins a Excel (viene del backend)
   async function handleExportExcel() {
     if (planLoading || !isPro || exporting) return;
 
@@ -230,10 +228,7 @@ export default function CheckinsPage() {
       a.remove();
       window.URL.revokeObjectURL(url);
 
-      setStatusAuto(
-        { type: "success", title: "EXCEL LISTO", message: "Descarga iniciada." },
-        3500
-      );
+      setStatusAuto({ type: "success", title: "EXCEL LISTO", message: "Descarga iniciada." }, 3500);
     } catch (err) {
       console.error("Error exportando checkins:", err);
 
@@ -251,14 +246,14 @@ export default function CheckinsPage() {
     }
   }
 
-  // 🔹 mini estadísticas
   const total = checkins.length;
+
+  // ✅ CAMBIO: usa memberId (no memberName)
   const uniqueMembers = useMemo(
-    () => new Set(checkins.map((c) => c.memberName)).size,
+    () => new Set(checkins.map((c) => c.memberId)).size,
     [checkins]
   );
 
-  // estilos dark premium para inputs (evita el “blanco feo”)
   const inputDarkStyle = {
     background: "rgba(17, 24, 39, 0.55)",
     border: "1px solid rgba(148,163,184,0.25)",
@@ -282,36 +277,63 @@ export default function CheckinsPage() {
     <div>
       <h1 className="page-title">Check-ins</h1>
       <p className="page-subtitle">
-        Escanea el QR del miembro y registra la entrada en recepción.
+        Escanea el QR del miembro y registra entrada o salida en recepción.
       </p>
 
       <div className="card">
-        <h2>Nuevo check-in</h2>
+        <h2>Registro</h2>
+
+        {/* ✅ NUEVO: switch Entrada/Salida */}
+        <div style={{ display: "flex", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={() => setMode("entry")}
+            disabled={submitting}
+            className="primary-btn"
+            style={{
+              padding: "8px 12px",
+              opacity: submitting ? 0.7 : 1,
+              background: mode === "entry" ? "rgba(16, 185, 129, 0.08)" : "rgba(23, 177, 131, 0.41)",
+            }}
+          >
+            ENTRADA
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode("exit")}
+            disabled={submitting}
+            className="primary-btn"
+            style={{
+              padding: "8px 12px",
+              opacity: submitting ? 0.7 : 1,
+              background: mode === "exit" ? "rgba(59, 131, 246, 0.03)" : "rgba(23, 177, 131, 0.41)",
+            }}
+          >
+            SALIDA
+          </button>
+        </div>
 
         {statusBox && (
           <div
             className={
               "checkin-status " +
-              (statusBox.type === "success"
-                ? "checkin-status-success"
-                : "checkin-status-error")
+              (statusBox.type === "success" ? "checkin-status-success" : "checkin-status-error")
             }
           >
             <div className="checkin-status-title">{statusBox.title}</div>
             <div className="checkin-status-message">{statusBox.message}</div>
-            {statusBox.submessage && (
-              <div className="checkin-status-sub">{statusBox.submessage}</div>
-            )}
+            {statusBox.submessage && <div className="checkin-status-sub">{statusBox.submessage}</div>}
           </div>
         )}
 
         <form
-          onSubmit={handleCheckin}
+          onSubmit={handleSubmit}
           style={{ display: "flex", gap: 10, marginTop: 10, alignItems: "center" }}
         >
           <input
             type="text"
-            placeholder="Pega aquí el qr_token"
+            placeholder={mode === "entry" ? "Pega aquí el qr_token (entrada)" : "Pega aquí el qr_token (salida)"}
             value={qrToken}
             onChange={(e) => setQrToken(e.target.value)}
             style={{ ...inputDarkStyle, flex: 1 }}
@@ -327,7 +349,11 @@ export default function CheckinsPage() {
               whiteSpace: "nowrap",
             }}
           >
-            {submitting ? "Registrando…" : "Registrar entrada"}
+            {submitting
+              ? "Procesando…"
+              : mode === "entry"
+              ? "Registrar entrada"
+              : "Registrar salida"}
           </button>
         </form>
 
@@ -345,7 +371,7 @@ export default function CheckinsPage() {
           }}
         >
           <div>
-            <h2>Historial de check-ins</h2>
+            <h2>Asistencias</h2>
             <p style={{ fontSize: 14, color: "#d1d5db" }}>
               Total: {total} · Miembros únicos: {uniqueMembers}
             </p>
@@ -364,7 +390,7 @@ export default function CheckinsPage() {
                 onChange={(e) => {
                   const value = e.target.value;
                   setDate(value);
-                  setCheckins([]); // feedback inmediato
+                  setCheckins([]);
                   loadCheckins(value || "");
                 }}
                 style={dateDarkStyle}
@@ -410,62 +436,60 @@ export default function CheckinsPage() {
         )}
 
         {!loading && checkins.length > 0 && (
-
-        <div
-          className="table-wrapper"
-          style={{
-            marginTop: 12,
-            overflowX: "auto",
-            WebkitOverflowScrolling: "touch",
-            maxWidth: "100%",
-          }}
-        >
-
-           <table
-  className="table"
-  style={{
-    marginTop: 0,
-    width: "max-content",
-    minWidth: 720,
-    borderCollapse: "separate",
-    borderSpacing: 0,
-  }}
->
-
+          <div
+            className="table-wrapper"
+            style={{
+              marginTop: 12,
+              overflowX: "auto",
+              WebkitOverflowScrolling: "touch",
+              maxWidth: "100%",
+            }}
+          >
+            <table
+            className="table"
+            style={{
+              width: "100%",
+              tableLayout: "fixed",
+              borderCollapse: "separate",
+              borderSpacing: 0,
+            }}
+          >
             <thead>
               <tr>
-                <th>Hora</th>
-                <th>Miembro</th>
-                <th>Membresía</th>
-                <th>Vence</th>
-                <th>Faltan</th>
+                <th style={{ width: 110 }}>Entrada</th>
+                <th style={{ width: 110 }}>Salida</th>
+                <th style={{ width: 220 }}>Miembro</th>
+                <th style={{ width: 160 }}>Membresía</th>
+                <th style={{ width: 120 }}>Vence</th>
+                <th style={{ width: 90 }}>Faltan</th>
               </tr>
             </thead>
-            <tbody>
-              {checkins.map((c) => (
-                <tr key={c.id}>
-                  <td>{formatTime(c.entryTime)}</td>
-                  <td>{c.memberName}</td>
-                  <td>{c.planName || "—"}</td>
-                  <td>
-                    {c.membershipEndDate
-                      ? formatDateOnly(c.membershipEndDate)
-                      : "Sin vencimiento"}
-                  </td>
-                  <td>
-                    {c.daysLeft === null || c.daysLeft === undefined
-                      ? "—"
-                      : `${c.daysLeft} día(s)`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-            </div>
+              <tbody>
+                {checkins.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.entryTime ? formatTime(c.entryTime) : "—"}</td>
+
+                    <td
+                      style={{
+                        color: c.exitTime ? undefined : "#c29b38c9",
+                        fontWeight: c.exitTime ? 400 : 800,
+                      }}
+                    >
+                      {c.exitTime ? formatTime(c.exitTime) : "PENDIENTE"}
+                    </td>
+
+                    <td>{c.memberName}</td>
+                    <td>{c.planName || "—"}</td>
+                    <td>{c.membershipEndDate ? formatDateOnly(c.membershipEndDate) : "Sin vencimiento"}</td>
+                    <td>{c.daysLeft === null || c.daysLeft === undefined ? "—" : `${c.daysLeft} día(s)`}</td>
+                    
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
-
-      {/* micro-tip: placeholder color global lo ideal en CSS, pero aquí lo dejamos simple */}
     </div>
   );
 }

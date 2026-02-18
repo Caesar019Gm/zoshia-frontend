@@ -270,15 +270,24 @@ export default function PlansPage() {
     }}
   >
     <table
-      className="table"
-      style={{
-        marginTop: 0,
-        width: "max-content",
-        minWidth: 860, // ajusta si quieres (por tus 6 columnas)
-        borderCollapse: "separate",
-        borderSpacing: 0,
-      }}
+  className="table"
+  style={{
+    marginTop: 0,
+    width: "100%",
+    tableLayout: "fixed",
+    borderCollapse: "separate",
+    borderSpacing: 0,
+  }}
     >
+     <colgroup>
+  {[
+    "34%","14%","14%","12%","14%","12%"
+  ].map((w, i) => (
+    <col key={i} style={{ width: w }} />
+  ))}
+</colgroup>
+
+
       <thead>
         <tr>
           <th>Nombre</th>

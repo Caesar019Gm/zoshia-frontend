@@ -7,6 +7,8 @@ import { useHardwareQrKeyboard } from "../hooks/useHardwareQrKeyboard";
 const API_BASE =
   (import.meta?.env?.VITE_API_BASE_URL || "").trim() || "http://localhost:4000";
 
+
+
 function resolvePhotoUrl(url) {
   if (!url) return null;
   const s = String(url).trim();
@@ -64,9 +66,25 @@ function beep({
 }
 
 export default function ScanCheckinPage() {
+  const [mode, setMode] = useState("entry");
+  const [autoSwitch, setAutoSwitch] = useState(true);
+
+const switchToEntry = useCallback(() => {
+  setMode("entry");
+}, []);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+  mountedRef.current = true;
+  return () => {
+    mountedRef.current = false;
+  };
+}, []);
+  // antes de setStatusAuto / setSending:
   const [status, setStatus] = useState(null);
   const [sending, setSending] = useState(false);
 
+  const sendingRef = useRef(false);      // ✅ AQUÍ
   const lastTokenRef = useRef("");
   const lastTsRef = useRef(0);
   const hideTimerRef = useRef(null);
@@ -76,49 +94,95 @@ export default function ScanCheckinPage() {
   const AUTO_ERR_MS = 5500;
 
   const setStatusAuto = useCallback((payload, ms) => {
-    setStatus(payload);
+  if (!mountedRef.current) return;
+
+  setStatus(payload);
+
+  if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+
+  hideTimerRef.current = window.setTimeout(() => {
+    if (!mountedRef.current) return;
+    setStatus(null);
+  }, ms);
+}, []);
+
+
+  // ✅ cleanup al desmontar (recomendado)
+ useEffect(() => {
+  const saved = localStorage.getItem("autoSwitch");
+  if (saved !== null) setAutoSwitch(saved === "1");
+}, []);
+
+useEffect(() => {
+  localStorage.setItem("autoSwitch", autoSwitch ? "1" : "0");
+}, [autoSwitch]);
+
+useEffect(() => {
+  return () => {
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = window.setTimeout(() => setStatus(null), ms);
-  }, []);
+  };
+}, []);
 
-  useEffect(() => {
-    return () => {
-      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
-    };
-  }, []);
 
-  const sendCheckin = useCallback(
+
+  const sendScan = useCallback(
     async (token) => {
       const value = String(token || "").trim();
-      if (!value || sending) return;
+      if (!value) return;
 
-      // anti-repetición 2s (cámara y a veces lector)
+      // ✅ lock inmediato (evita doble submit por scanner)
+      if (sendingRef.current) return;
+      sendingRef.current = true;
+      if (mountedRef.current) {
+      setSending(true);
+      setStatus(null);
+    }
+
+
+      // anti-repetición 2s
       const now = Date.now();
-      if (value === lastTokenRef.current && now - lastTsRef.current < 2000) return;
+      if (value === lastTokenRef.current && now - lastTsRef.current < 2000) {
+        sendingRef.current = false;
+        if (mountedRef.current) setSending(false);
+        return;
+      }
       lastTokenRef.current = value;
       lastTsRef.current = now;
 
-      setSending(true);
-      setStatus(null);
+      const endpoint = mode === "exit" ? "/checkout" : "/checkin";
 
       try {
-        const res = await apiClient.post("/checkin", { qrToken: value });
+        const res = await apiClient.post(endpoint, { qrToken: value });
         const data = res.data;
+
+        if (mode === "exit") {
+          setStatusAuto(
+            { type: "ok", title: "SALIDA REGISTRADA", member: data.member || null, info: null },
+            AUTO_OK_MS
+          );
+          beep({ times: 1, frequency: 880 });
+
+          // ✅ autoswitch a entrada
+          if (autoSwitch) {
+            // opcional: pequeño delay para que se vea el panel de éxito antes de cambiar el título
+           window.setTimeout(() => {
+          if (!mountedRef.current) return;
+          switchToEntry();
+        }, 250);
+
+          }
+
+          return;
+        }
+
 
         const daysLeftRaw = data?.daysLeft;
         const daysLeft =
-          daysLeftRaw === null || daysLeftRaw === undefined
-            ? null
-            : Number(daysLeftRaw);
+          daysLeftRaw === null || daysLeftRaw === undefined ? null : Number(daysLeftRaw);
 
-        const isExpired =
-          daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft < 0;
-
+        const isExpired = daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft < 0;
         const expiringSoon =
-          daysLeft !== null &&
-          !Number.isNaN(daysLeft) &&
-          daysLeft >= 0 &&
-          daysLeft <= 3;
+          daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft >= 0 && daysLeft <= 3;
 
         const type = isExpired ? "error" : expiringSoon ? "warning" : "ok";
 
@@ -129,7 +193,7 @@ export default function ScanCheckinPage() {
               ? "VENCIDA"
               : expiringSoon
               ? "ACCESO PERMITIDO (POR VENCER)"
-              : "ACCESO PERMITIDO",
+              : "ENTRADA REGISTRADA",
             member: data.member || null,
             info: {
               membership: data.membership,
@@ -145,74 +209,48 @@ export default function ScanCheckinPage() {
         else if (type === "warning") beep({ times: 2, frequency: 740 });
         else beep({ times: 1, frequency: 220, duration: 0.14 });
       } catch (err) {
-        console.error(err);
         const code = err?.response?.data?.error;
+        const DUP_MS = 2200;
 
-        if (code === "already_checked_in_today") {
-          setStatusAuto(
-            {
-              type: "warning",
-              title: "YA REGISTRADO HOY",
-              message: "Este miembro ya registró una entrada el día de hoy.",
-            },
-            AUTO_WARN_MS
-          );
-          beep({ times: 2, frequency: 740 });
+        if (mode === "entry" && code === "already_checked_in_today") {
+          setStatusAuto({ type: "info", title: "ENTRADA YA REGISTRADA", message: "Este miembro ya registró entrada hoy." }, DUP_MS);
+          beep({ times: 1, frequency: 520 });
+        } else if (mode === "exit" && code === "already_checked_out_today") {
+          setStatusAuto({ type: "info", title: "SALIDA YA REGISTRADA", message: "Este miembro ya registró salida hoy." }, DUP_MS);
+          beep({ times: 1, frequency: 520 });
+        } else if (mode === "exit" && code === "no_entry_today") {
+          setStatusAuto({ type: "error", title: "SIN ENTRADA HOY", message: "No se puede registrar salida sin una entrada previa hoy." }, AUTO_ERR_MS);
+          beep({ times: 1, frequency: 220, duration: 0.14 });
         } else if (code === "no_active_membership") {
-          setStatusAuto(
-            {
-              type: "error",
-              title: "SIN MEMBRESÍA ACTIVA",
-              message: "El miembro no tiene una membresía activa.",
-            },
-            AUTO_ERR_MS
-          );
+          setStatusAuto({ type: "error", title: "SIN MEMBRESÍA ACTIVA", message: "El miembro no tiene una membresía activa." }, AUTO_ERR_MS);
           beep({ times: 1, frequency: 220, duration: 0.14 });
         } else if (code === "no_remaining_sessions") {
-          setStatusAuto(
-            {
-              type: "error",
-              title: "SIN SESIONES",
-              message: "Esta membresía ya no tiene sesiones disponibles.",
-            },
-            AUTO_ERR_MS
-          );
+          setStatusAuto({ type: "error", title: "SIN SESIONES", message: "Esta membresía ya no tiene sesiones disponibles." }, AUTO_ERR_MS);
           beep({ times: 1, frequency: 220, duration: 0.14 });
         } else if (code === "member_not_found_or_inactive") {
-          setStatusAuto(
-            {
-              type: "error",
-              title: "MIEMBRO NO VÁLIDO",
-              message: "Miembro no encontrado o inactivo para este gimnasio.",
-            },
-            AUTO_ERR_MS
-          );
+          setStatusAuto({ type: "error", title: "MIEMBRO NO VÁLIDO", message: "Miembro no encontrado o inactivo para este gimnasio." }, AUTO_ERR_MS);
           beep({ times: 1, frequency: 220, duration: 0.14 });
         } else {
-          setStatusAuto(
-            {
-              type: "error",
-              title: "ERROR",
-              message: "No se pudo registrar el check-in desde el QR.",
-            },
-            AUTO_ERR_MS
-          );
+          setStatusAuto({ type: "error", title: "ERROR", message: "No se pudo registrar el evento desde el QR." }, AUTO_ERR_MS);
           beep({ times: 1, frequency: 220, duration: 0.14 });
         }
       } finally {
-        setSending(false);
-      }
+      sendingRef.current = false;
+      if (mountedRef.current) setSending(false);
+    }
     },
-    [sending, setStatusAuto]
+    [mode, autoSwitch, switchToEntry, setStatusAuto]
   );
+
+
 
   // ✅ Lector HID (teclado) -> reusa la misma función
   const onHidToken = useCallback(
     (token) => {
       if (!token) return;
-      sendCheckin(token);
+      sendScan(token);
     },
-    [sendCheckin]
+    [sendScan]
   );
 
   useHardwareQrKeyboard({
@@ -225,31 +263,100 @@ export default function ScanCheckinPage() {
     (results) => {
       if (!results || results.length === 0) return;
       const value = results[0]?.rawValue;
-      if (value) sendCheckin(value);
+      if (value) sendScan(value);
     },
-    [sendCheckin]
+    [sendScan]
   );
 
   const panelBg =
-    status?.type === "ok"
-      ? "rgba(16, 185, 129, 0.12)"
-      : status?.type === "warning"
-      ? "rgba(245, 158, 11, 0.14)"
-      : "rgba(239, 68, 68, 0.12)";
+  status?.type === "ok"
+    ? "rgba(16, 185, 129, 0.12)"
+    : status?.type === "warning"
+    ? "rgba(245, 158, 11, 0.14)"
+    : status?.type === "info"
+    ? "rgba(59, 130, 246, 0.14)"
+    : "rgba(239, 68, 68, 0.12)";
 
-  const panelColor =
-    status?.type === "ok"
-      ? "#bbf7d0"
-      : status?.type === "warning"
-      ? "#fde68a"
-      : "#fecaca";
+const panelColor =
+  status?.type === "ok"
+    ? "#bbf7d0"
+    : status?.type === "warning"
+    ? "#fde68a"
+    : status?.type === "info"
+    ? "#bfdbfe"
+    : "#fecaca";
+
 
   return (
     <div className="page-wrap">
-      <h1 className="page-title">Check-in con cámara o lector</h1>
+      <h1 className="page-title">
+  {mode === "entry" ? "Entrada con cámara o lector" : "Salida con cámara o lector"}
+</h1>
       <p className="page-subtitle">
-        Escanea el código QR del miembro con la cámara o con el lector USB.
-      </p>
+  {mode === "entry"
+    ? "Escanea el QR del miembro para registrar su entrada."
+    : "Escanea el QR del miembro para registrar su salida."}
+</p>
+
+      <div style={{ display: "flex", gap: 10, justifyContent: "center", marginBottom: 12 }}>
+  <button
+    type="button"
+    onClick={() => setMode("entry")}
+    disabled={sending}
+    style={{
+      padding: "10px 14px",
+      borderRadius: 12,
+      border: "1px solid rgba(255,255,255,0.14)",
+      background: mode === "entry" ? "rgba(16,185,129,0.18)" : "rgba(255,255,255,0.06)",
+      color: "#fff",
+      fontWeight: 800,
+      cursor: sending ? "not-allowed" : "pointer",
+    }}
+  >
+    ENTRADA
+  </button>
+
+  <button
+    type="button"
+    onClick={() => setMode("exit")}
+    disabled={sending}
+    style={{
+      padding: "10px 14px",
+      borderRadius: 12,
+      border: "1px solid rgba(255,255,255,0.14)",
+      background: mode === "exit" ? "rgba(59,130,246,0.18)" : "rgba(255,255,255,0.06)",
+      color: "#fff",
+      fontWeight: 800,
+      cursor: sending ? "not-allowed" : "pointer",
+    }}
+  >
+    SALIDA
+  </button>
+</div>
+<div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}>
+  <button
+    type="button"
+    onClick={() => setAutoSwitch((v) => !v)}
+    disabled={sending}
+    style={{
+      padding: "8px 12px",
+      borderRadius: 999,
+      border: "1px solid rgba(255,255,255,0.14)",
+      background: autoSwitch ? "rgba(16,185,129,0.18)" : "rgba(255,255,255,0.06)",
+      color: "#fff",
+      fontWeight: 800,
+      cursor: sending ? "not-allowed" : "pointer",
+      display: "flex",
+      alignItems: "center",
+      gap: 8,
+    }}
+    title="Si está activo, después de registrar SALIDA vuelve automáticamente a ENTRADA."
+  >
+    <span style={{ opacity: 0.9 }}>Auto-switch</span>
+    <span style={{ opacity: 0.9 }}>{autoSwitch ? "ON" : "OFF"}</span>
+  </button>
+</div>
+
 
       <div className="card" style={{ marginTop: 16 }}>
         <div style={{ width: "100%", maxWidth: 480, margin: "0 auto" }}>
@@ -265,7 +372,7 @@ export default function ScanCheckinPage() {
           />
         </div>
 
-        {sending && <p style={{ marginTop: 12 }}>Enviando check-in…</p>}
+        {sending && <p style={{ marginTop: 12 }}>Enviando {mode === "entry" ? "entrada" : "salida"}…</p>}
 
         {status && (
           <div
@@ -280,11 +387,14 @@ export default function ScanCheckinPage() {
           >
             <div style={{ fontWeight: 900, letterSpacing: 0.5 }}>
               {status.title ||
-                (status.type === "ok"
-                  ? "ACCESO PERMITIDO"
-                  : status.type === "warning"
-                  ? "AVISO"
-                  : "ACCESO DENEGADO")}
+  (status.type === "ok"
+    ? "OK"
+    : status.type === "warning"
+    ? "AVISO"
+    : status.type === "info"
+    ? "INFO"
+    : "ERROR")}
+
             </div>
 
             {status.type === "ok" && (
