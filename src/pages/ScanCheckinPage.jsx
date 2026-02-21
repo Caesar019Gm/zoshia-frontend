@@ -155,6 +155,23 @@ useEffect(() => {
         const res = await apiClient.post(endpoint, { qrToken: value });
         const data = res.data;
 
+        if (data?.duplicate) {
+        const DUP_MS = 2200;
+
+        setStatusAuto(
+          {
+            type: "info",
+            title: mode === "exit" ? "SALIDA YA REGISTRADA" : "ENTRADA YA REGISTRADA",
+            message: "Escaneo duplicado (ya estaba registrado).",
+          },
+          DUP_MS
+        );
+
+        beep({ times: 1, frequency: 520 });
+        return;
+      }
+        
+
         if (mode === "exit") {
           setStatusAuto(
             { type: "ok", title: "SALIDA REGISTRADA", member: data.member || null, info: null },
