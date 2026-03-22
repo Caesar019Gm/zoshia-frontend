@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import apiClient from "../api/client";
 import { QRCodeCanvas } from "qrcode.react";
+import toast from 'react-hot-toast';
 
 /* ========= helpers ========= */
 
@@ -250,45 +251,51 @@ const trStyle = {};
   };
 
   const handleSaveMember = async (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    if (!member) return;
+  if (e?.preventDefault) e.preventDefault();
+  if (!member) return;
 
-    try {
-      setSaving(true);
-      setError("");
+  const toastId = toast.loading("Guardando cambios...");
 
-      const payload = {
-        fullName: editForm.fullName?.trim() || null,
-        phone: editForm.phone || null,
-        email: editForm.email || null,
-        birthDate: editForm.birthDate || null, // "YYYY-MM-DD"
-        gender: editForm.gender || null,
-      };
+  try {
+    setSaving(true);
+    setError("");
 
-      const res = await apiClient.put(`/members/${member.id}`, payload);
-      setMember(res.data.member);
+    const payload = {
+      fullName: editForm.fullName?.trim() || null,
+      phone: editForm.phone || null,
+      email: editForm.email || null,
+      birthDate: editForm.birthDate || null,
+      gender: editForm.gender || null,
+    };
 
-      // también refrescamos el form por si backend normaliza algo
-      setEditForm((prev) => ({
-        ...prev,
-        fullName: res.data.member?.fullName || prev.fullName,
-        phone: res.data.member?.phone || "",
-        email: res.data.member?.email || "",
-        birthDate: res.data.member?.birthDate
-          ? String(res.data.member.birthDate).slice(0, 10)
-          : "",
-        gender: res.data.member?.gender || "",
-      }));
-    } catch (err) {
-      console.error(err);
-      setError("No se pudo guardar el miembro.");
-    } finally {
-      setSaving(false);
-    }
-  };
+    const res = await apiClient.put(`/members/${member.id}`, payload);
+    setMember(res.data.member);
+
+    setEditForm((prev) => ({
+      ...prev,
+      fullName: res.data.member?.fullName || prev.fullName,
+      phone: res.data.member?.phone || "",
+      email: res.data.member?.email || "",
+      birthDate: res.data.member?.birthDate
+        ? String(res.data.member.birthDate).slice(0, 10)
+        : "",
+      gender: res.data.member?.gender || "",
+    }));
+
+    toast.success("¡Cambios guardados!", { id: toastId });
+  } catch (err) {
+    console.error(err);
+    toast.error("No se pudo guardar el miembro.", { id: toastId });
+    setError("No se pudo guardar el miembro.");
+  } finally {
+    setSaving(false);
+  }
+};
 
   const handleAssignMembership = async () => {
   if (!assignForm.planId) return;
+
+  const toastId = toast.loading("Asignando membresía...");
 
   try {
     setAssignLoading(true);
@@ -303,13 +310,16 @@ const trStyle = {};
     await apiClient.post("/memberships", payload);
     await fetchHistory();
     setAssignForm({ planId: "", startDate: "" });
+    toast.success("¡Membresía asignada!", { id: toastId });
   } catch (err) {
     console.error(err);
+    toast.error("No se pudo asignar la membresía.", { id: toastId });
     setAssignError("No se pudo asignar la membresía.");
   } finally {
     setAssignLoading(false);
   }
 };
+
 const createMembership = async () => {
   const payload = {
     memberId,
@@ -320,8 +330,11 @@ const createMembership = async () => {
   const res = await apiClient.post("/memberships", payload);
   return res.data; // { membership, plan } (según tu backend)
 };
+
 const handleAssignAndCharge = async () => {
   if (!assignForm.planId) return;
+
+  const toastId = toast.loading("Creando membresía...");
 
   try {
     setAssignLoading(true);
@@ -332,16 +345,17 @@ const handleAssignAndCharge = async () => {
     const msId = data?.membership?.id;
     const priceCents = data?.plan?.priceCents ?? data?.plan?.price_cents;
     const planName = data?.plan?.name || "";
-
-    const startDate =
-      data?.membership?.startDate
-        ? String(data.membership.startDate).slice(0, 10)
-        : (assignForm.startDate || "");
+    const startDate = data?.membership?.startDate
+      ? String(data.membership.startDate).slice(0, 10)
+      : (assignForm.startDate || "");
 
     if (!msId || !priceCents) {
-      setAssignError("Se creó la membresía, pero faltan datos para registrar el pago (id/price).");
+      toast.error("Se creó la membresía pero faltan datos para el pago.", { id: toastId });
+      setAssignError("Se creó la membresía, pero faltan datos para registrar el pago.");
       return;
     }
+
+    toast.success("¡Membresía creada! Redirigiendo al cobro...", { id: toastId });
 
     const params = new URLSearchParams();
     params.set("membershipId", String(msId));
@@ -352,12 +366,12 @@ const handleAssignAndCharge = async () => {
     navigate(`/new-sale?${params.toString()}`);
   } catch (err) {
     console.error(err);
+    toast.error("No se pudo crear la membresía.", { id: toastId });
     setAssignError("No se pudo crear la membresía y cobrar.");
   } finally {
     setAssignLoading(false);
   }
 };
-
   
 
   const handleDownloadQR = () => {

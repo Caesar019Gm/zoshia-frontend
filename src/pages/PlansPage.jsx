@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import toast from 'react-hot-toast';
 
 function formatMoney(cents) {
   if (cents == null) return "—";
@@ -46,18 +47,6 @@ export default function PlansPage() {
   });
 
   const [saving, setSaving] = useState(false);
-  async function unarchivePlan(planId) {
-  if (!window.confirm("¿Reactivar este plan? Se podrá asignar a nuevos miembros.")) return;
-
-  try {
-    setError("");
-    await api.patch(`/plans/${planId}/unarchive`);
-    setPlans(prev => prev.map(p => (p.id === planId ? { ...p, isActive: true } : p)));
-  } catch (err) {
-    console.error(err);
-    setError(err?.response?.data?.error || "No se pudo reactivar el plan.");
-  }
-}
 
   // 🔹 Cargar planes
   useEffect(() => {
@@ -87,62 +76,74 @@ export default function PlansPage() {
     return showArchived ? plans : plans.filter((p) => p.isActive !== false);
   }, [plans, showArchived]);
 
-  async function archivePlan(planId) {
-    if (
-      !window.confirm(
-        "¿Archivar este plan? Ya no se podrá asignar a nuevos miembros."
-      )
-    )
-      return;
+ async function archivePlan(planId) {
+  if (!window.confirm("¿Archivar este plan? Ya no se podrá asignar a nuevos miembros.")) return;
 
-    try {
-      setError("");
-      await api.patch(`/plans/${planId}/archive`);
-
-      // actualiza UI sin recargar
-      setPlans((prev) =>
-        prev.map((p) => (p.id === planId ? { ...p, isActive: false } : p))
-      );
-    } catch (err) {
-      console.error(err);
-      setError(err?.response?.data?.error || "No se pudo archivar el plan.");
-    }
+  try {
+    setError("");
+    await api.patch(`/plans/${planId}/archive`);
+    setPlans((prev) => prev.map((p) => (p.id === planId ? { ...p, isActive: false } : p)));
+    toast.success("Plan archivado.");
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.error || "No se pudo archivar el plan.";
+    toast.error(msg);
+    setError(msg);
   }
+}
+
+async function unarchivePlan(planId) {
+  if (!window.confirm("¿Reactivar este plan?")) return;
+
+  try {
+    setError("");
+    await api.patch(`/plans/${planId}/unarchive`);
+    setPlans((prev) => prev.map((p) => (p.id === planId ? { ...p, isActive: true } : p)));
+    toast.success("Plan reactivado.");
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.error || "No se pudo reactivar el plan.";
+    toast.error(msg);
+    setError(msg);
+  }
+}
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    const cleanName = form.name.trim().replace(/\s{2,}/g, " ");
-    if (cleanName.length < 2) {
-      setError("El nombre es muy corto.");
-      return;
-    }
+  const cleanName = form.name.trim().replace(/\s{2,}/g, " ");
+  if (cleanName.length < 2) {
+    toast.error("El nombre es muy corto.");
+    return;
+  }
 
-    const duration = form.durationDays ? Number(form.durationDays) : null;
-    const priceCents = mxnToCents(form.priceMXN);
+  const duration = form.durationDays ? Number(form.durationDays) : null;
+  const priceCents = mxnToCents(form.priceMXN);
 
-    const payload = {
+  const toastId = toast.loading("Creando plan...");
+
+  try {
+    setSaving(true);
+    setError("");
+
+    const res = await api.post("/plans", {
       name: cleanName,
       durationDays: duration,
       priceCents,
-    };
+    });
 
-
-    try {
-      setSaving(true);
-      setError("");
-
-      const res = await api.post("/plans", payload);
-
-      setPlans((prev) => [res.data, ...prev]);
-      setForm({ name: "", durationDays: "", priceMXN: "0.00" });
-    } catch (err) {
-      console.error(err);
-      setError(err?.response?.data?.error || "No se pudo crear el plan.");
-    } finally {
-      setSaving(false);
-    }
-  };
+    setPlans((prev) => [res.data, ...prev]);
+    setForm({ name: "", durationDays: "", priceMXN: "0.00" });
+    toast.success("¡Plan creado correctamente!", { id: toastId });
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.error || "No se pudo crear el plan.";
+    toast.error(msg, { id: toastId });
+    setError(msg);
+  } finally {
+    setSaving(false);
+  }
+};
 
   return (
     <div className="page-wrap">

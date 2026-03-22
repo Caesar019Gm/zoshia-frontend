@@ -1,6 +1,7 @@
 // src/pages/admin/AdminGymsPage.jsx
 import React, { useEffect, useState, useCallback } from "react";
 import adminClient from "../../api/adminClient";
+import toast from 'react-hot-toast';
 
 function formatDate(iso) {
   if (!iso) return "—";
@@ -68,104 +69,111 @@ export default function AdminGymsPage() {
   }, [loadGyms]);
 
   // Activar / renovar gym
-  const handleActivate = async (e) => {
-    e.preventDefault();
-    if (!modal?.gym) return;
+const handleActivate = async (e) => {
+  e.preventDefault();
+  if (!modal?.gym) return;
 
-    try {
-      setActivating(true);
-      setActivateError("");
+  const toastId = toast.loading("Activando gym...");
 
-      await adminClient.post(`/admin/gyms/${modal.gym.id}/manual-activate`, {
-        plan: activateForm.plan,
-        days: Number(activateForm.days),
-        amountMxn: activateForm.amountMxn ? Number(activateForm.amountMxn) : null,
-        method: activateForm.method,
-        notes: activateForm.notes || null,
-      });
+  try {
+    setActivating(true);
+    setActivateError("");
 
-      setModal(null);
-      await loadGyms();
-    } catch (err) {
-      console.error(err);
-      const msg = err?.response?.data?.message || err?.response?.data?.error;
-      setActivateError(msg || "No se pudo activar el gym.");
-    } finally {
-      setActivating(false);
-    }
-  };
+    await adminClient.post(`/admin/gyms/${modal.gym.id}/manual-activate`, {
+      plan: activateForm.plan,
+      days: Number(activateForm.days),
+      amountMxn: activateForm.amountMxn ? Number(activateForm.amountMxn) : null,
+      method: activateForm.method,
+      notes: activateForm.notes || null,
+    });
+
+    toast.success(`¡${modal.gym.name} renovado correctamente!`, { id: toastId });
+    setModal(null);
+    await loadGyms();
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.message || err?.response?.data?.error;
+    toast.error(msg || "No se pudo activar el gym.", { id: toastId });
+    setActivateError(msg || "No se pudo activar el gym.");
+  } finally {
+    setActivating(false);
+  }
+};
 
   // Desactivar gym
-  const handleDeactivate = async (gym) => {
-    if (!window.confirm(`¿Desactivar "${gym.name}"? Perderá acceso inmediatamente.`)) return;
+  const handleDesactivate = async (gym) => {
+  const toastId = toast.loading("Desactivando gym...");
 
-    try {
-      await adminClient.post(`/admin/gyms/${gym.id}/manual-deactivate`);
-      await loadGyms();
-    } catch (err) {
-      console.error(err);
-      alert("No se pudo desactivar el gym.");
-    }
-  };
+  try {
+    await adminClient.post(`/admin/gyms/${gym.id}/manual-deactivate`);
+    toast.success(`${gym.name} desactivado.`, { id: toastId });
+    await loadGyms();
+  } catch (err) {
+    console.error(err);
+    toast.error("No se pudo desactivar el gym.", { id: toastId });
+  }
+};
 
   // Crear nuevo gym + owner
   const handleCreateGym = async (e) => {
-    e.preventDefault();
-    setNewGymError("");
-    setNewGymSuccess(null);
+  e.preventDefault();
+  setNewGymError("");
+  setNewGymSuccess(null);
 
-    try {
-      setCreatingGym(true);
+  const toastId = toast.loading("Creando gym...");
 
-      // 1) Crear gym
-      const gymRes = await adminClient.post("/admin/gyms", {
-        name: newGymForm.gymName.trim(),
-      });
-      const gymId = gymRes.data.gym.id;
+  try {
+    setCreatingGym(true);
 
-      // 2) Crear owner
-      await adminClient.post("/admin/owners", {
-        gymId,
-        fullName: newGymForm.ownerName.trim(),
-        email: newGymForm.ownerEmail.trim().toLowerCase(),
-        password: newGymForm.ownerPassword,
-        role: "owner",
-      });
+    const gymRes = await adminClient.post("/admin/gyms", {
+      name: newGymForm.gymName.trim(),
+    });
+    const gymId = gymRes.data.gym.id;
 
-      // 3) Activar plan
-      await adminClient.post(`/admin/gyms/${gymId}/manual-activate`, {
-        plan: newGymForm.plan,
-        days: Number(newGymForm.days),
-        amountMxn: null,
-        method: "transfer",
-        notes: "Alta inicial",
-      });
+    await adminClient.post("/admin/owners", {
+      gymId,
+      fullName: newGymForm.ownerName.trim(),
+      email: newGymForm.ownerEmail.trim().toLowerCase(),
+      password: newGymForm.ownerPassword,
+      role: "owner",
+    });
 
-      setNewGymSuccess({
-        gymId,
-        gymName: newGymForm.gymName,
-        email: newGymForm.ownerEmail,
-        password: newGymForm.ownerPassword,
-      });
+    await adminClient.post(`/admin/gyms/${gymId}/manual-activate`, {
+      plan: newGymForm.plan,
+      days: Number(newGymForm.days),
+      amountMxn: null,
+      method: "transfer",
+      notes: "Alta inicial",
+    });
 
-      setNewGymForm({
-        gymName: "",
-        ownerName: "",
-        ownerEmail: "",
-        ownerPassword: "",
-        plan: "basic",
-        days: "30",
-      });
+    toast.success(`¡${newGymForm.gymName} creado exitosamente!`, { id: toastId });
 
-      await loadGyms();
-    } catch (err) {
-      console.error(err);
-      const msg = err?.response?.data?.message || err?.response?.data?.error;
-      setNewGymError(msg || "No se pudo crear el gym.");
-    } finally {
-      setCreatingGym(false);
-    }
-  };
+    setNewGymSuccess({
+      gymId,
+      gymName: newGymForm.gymName,
+      email: newGymForm.ownerEmail,
+      password: newGymForm.ownerPassword,
+    });
+
+    setNewGymForm({
+      gymName: "",
+      ownerName: "",
+      ownerEmail: "",
+      ownerPassword: "",
+      plan: "basic",
+      days: "30",
+    });
+
+    await loadGyms();
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.message || err?.response?.data?.error;
+    toast.error(msg || "No se pudo crear el gym.", { id: toastId });
+    setNewGymError(msg || "No se pudo crear el gym.");
+  } finally {
+    setCreatingGym(false);
+  }
+};
 
   return (
     <div>
@@ -313,7 +321,7 @@ export default function AdminGymsPage() {
                                 color: "#fca5a5",
                                 borderColor: "rgba(239,68,68,0.25)",
                               }}
-                              onClick={() => handleDeactivate(g)}
+                              onClick={() => handleDesactivate(g)}
                             >
                               Desactivar
                             </button>

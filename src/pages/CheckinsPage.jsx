@@ -1,6 +1,7 @@
 // src/pages/CheckinsPage.jsx
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import apiClient from "../api/client";
+import toast from 'react-hot-toast';
 
 function formatTime(iso) {
   const d = new Date(iso);
@@ -102,103 +103,79 @@ export default function CheckinsPage() {
   }, []);
 
   // ✅ NUEVO: submit único para entrada/salida
-  async function handleSubmit(e) {
-    e.preventDefault();
-    const token = qrToken.trim();
-    if (!token || submitting) return;
+async function handleSubmit(e) {
+  e.preventDefault();
+  const token = qrToken.trim();
+  if (!token || submitting) return;
 
-    const endpoint = mode === "exit" ? "/checkout" : "/checkin";
+  const endpoint = mode === "exit" ? "/checkout" : "/checkin";
+  const toastId = toast.loading(mode === "entry" ? "Registrando entrada..." : "Registrando salida...");
 
-    try {
-      setSubmitting(true);
-      setError(null);
+  try {
+    setSubmitting(true);
+    setError(null);
 
-      const res = await apiClient.post(endpoint, { qrToken: token });
-      const data = res.data;
+    const res = await apiClient.post(endpoint, { qrToken: token });
+    const data = res.data;
 
-      const memberLabel = data?.member?.fullName || "Miembro (nombre visible en Premium)";
+    const memberLabel = data?.member?.fullName || "Miembro";
 
-      if (mode === "exit") {
-        setStatusAuto(
-          {
-            type: "success",
-            title: "SALIDA REGISTRADA",
-            message: memberLabel,
-            submessage: "Salida registrada correctamente.",
-          },
-          4000
-        );
-      } else {
-        setStatusAuto(
-          {
-            type: "success",
-            title: "ENTRADA REGISTRADA",
-            message: memberLabel,
-            submessage:
-              `Plan: ${data.membership}` +
-              ` · Vence: ${
-                data.membershipEndDate ? formatDateOnly(data.membershipEndDate) : "Sin vencimiento"
-              }` +
-              `${
-                data.daysLeft === null || data.daysLeft === undefined
-                  ? ""
-                  : ` · Faltan: ${data.daysLeft} día(s)`
-              }`,
-          },
-          6000
-        );
-      }
-
-      setQrToken("");
-      loadCheckins(date || "");
-    } catch (err) {
-      console.error(err);
-      const apiError = err.response?.data?.error;
-
-      let title = mode === "exit" ? "SALIDA NO REGISTRADA" : "ENTRADA NO REGISTRADA";
-      let message = "No se pudo procesar el QR.";
-      let submessage = "";
-
-      // ✅ errores compartidos
-      if (apiError === "invalid_qr_token") {
-        message = "QR inválido.";
-        submessage = "Verifica que estés pegando el token completo.";
-      } else if (apiError === "member_not_found_or_inactive") {
-        message = "Miembro no encontrado o inactivo.";
-        submessage = "Verifica el QR o el estado del miembro.";
-      }
-
-      // ✅ errores específicos de ENTRADA
-      else if (mode === "entry" && apiError === "no_active_membership") {
-        message = "Sin membresía activa.";
-        submessage = "Asigna una membresía y registra el pago.";
-      } else if (mode === "entry" && apiError === "no_remaining_sessions") {
-        message = "Sin sesiones disponibles.";
-        submessage = "Compra más sesiones para este miembro.";
-      } else if (mode === "entry" && apiError === "already_checked_in_today") {
-        title = "ENTRADA YA REGISTRADA";
-        message = "Este miembro ya registró entrada hoy.";
-        submessage = "No se permite doble entrada el mismo día.";
-      }
-
-      // ✅ errores específicos de SALIDA (tu backend ya los emite)
-      else if (mode === "exit" && apiError === "already_checked_out_today") {
-        title = "SALIDA YA REGISTRADA";
-        message = "Este miembro ya registró salida hoy.";
-        submessage = "No se permite doble salida el mismo día.";
-      } else if (mode === "exit" && apiError === "no_entry_today") {
-        title = "SIN ENTRADA HOY";
-        message = "No se puede registrar salida sin una entrada previa hoy.";
-        submessage = "Registra primero la entrada o verifica la fecha.";
-      }
-
-      setStatusAuto({ type: "error", title, message, submessage }, 6500);
-      setError(message);
-    } finally {
-      setSubmitting(false);
+    if (mode === "exit") {
+      toast.success(`Salida registrada — ${memberLabel}`, { id: toastId });
+      setStatusAuto({ type: "success", title: "SALIDA REGISTRADA", message: memberLabel, submessage: "Salida registrada correctamente." }, 4000);
+    } else {
+      toast.success(`Entrada registrada — ${memberLabel}`, { id: toastId });
+      setStatusAuto({
+        type: "success",
+        title: "ENTRADA REGISTRADA",
+        message: memberLabel,
+        submessage:
+          `Plan: ${data.membership}` +
+          ` · Vence: ${data.membershipEndDate ? formatDateOnly(data.membershipEndDate) : "Sin vencimiento"}` +
+          `${data.daysLeft === null || data.daysLeft === undefined ? "" : ` · Faltan: ${data.daysLeft} día(s)`}`,
+      }, 6000);
     }
-  }
 
+    setQrToken("");
+    loadCheckins(date || "");
+  } catch (err) {
+    console.error(err);
+    const apiError = err.response?.data?.error;
+
+    let title = mode === "exit" ? "SALIDA NO REGISTRADA" : "ENTRADA NO REGISTRADA";
+    let message = "No se pudo procesar el QR.";
+    let submessage = "";
+
+    if (apiError === "invalid_qr_token") {
+      message = "QR inválido.";
+      submessage = "Verifica que estés pegando el token completo.";
+    } else if (apiError === "member_not_found_or_inactive") {
+      message = "Miembro no encontrado o inactivo.";
+      submessage = "Verifica el QR o el estado del miembro.";
+    } else if (mode === "entry" && apiError === "no_active_membership") {
+      message = "Sin membresía activa.";
+      submessage = "Asigna una membresía y registra el pago.";
+    } else if (mode === "entry" && apiError === "no_remaining_sessions") {
+      message = "Sin sesiones disponibles.";
+      submessage = "Compra más sesiones para este miembro.";
+    } else if (mode === "entry" && apiError === "already_checked_in_today") {
+      title = "ENTRADA YA REGISTRADA";
+      message = "Este miembro ya registró entrada hoy.";
+    } else if (mode === "exit" && apiError === "already_checked_out_today") {
+      title = "SALIDA YA REGISTRADA";
+      message = "Este miembro ya registró salida hoy.";
+    } else if (mode === "exit" && apiError === "no_entry_today") {
+      title = "SIN ENTRADA HOY";
+      message = "No se puede registrar salida sin una entrada previa hoy.";
+    }
+
+    toast.error(message, { id: toastId });
+    setStatusAuto({ type: "error", title, message, submessage }, 6500);
+    setError(message);
+  } finally {
+    setSubmitting(false);
+  }
+}
   async function handleExportExcel() {
     if (planLoading || !isPro || exporting) return;
 

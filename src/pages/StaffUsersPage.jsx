@@ -1,6 +1,7 @@
 // src/pages/StaffUsersPage.jsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../api/client";
+import toast from 'react-hot-toast';
 
 function isValidEmail(email) {
   // simple y suficiente para frontend
@@ -95,48 +96,47 @@ export default function StaffUsersPage() {
   }, [form.fullName, form.email, form.password, saving]);
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (saving) return;
+  e.preventDefault();
+  if (saving) return;
 
-    if (!validateForm()) return;
+  if (!validateForm()) return;
 
-    try {
-      setSaving(true);
-      setError("");
+  const toastId = toast.loading("Creando usuario...");
 
-      await apiClient.post("/staff-users", {
-        fullName: form.fullName.trim(),
-        email: form.email.trim().toLowerCase(),
-        password: form.password,
-        role: "staff",
-      });
+  try {
+    setSaving(true);
+    setError("");
 
-      // limpiar formulario
-      setForm({
-        fullName: "",
-        email: "",
-        password: "",
-        role: "staff",
-      });
-      setFieldErrors({});
+    await apiClient.post("/staff-users", {
+      fullName: form.fullName.trim(),
+      email: form.email.trim().toLowerCase(),
+      password: form.password,
+      role: "staff",
+    });
 
-      // recargar tabla
-      await fetchUsers();
-    } catch (err) {
-      console.error("Error creating staff user:", err.response?.data || err);
-      const apiError = err.response?.data?.error;
+    setForm({ fullName: "", email: "", password: "", role: "staff" });
+    setFieldErrors({});
+    toast.success("¡Usuario creado correctamente!", { id: toastId });
+    await fetchUsers();
+  } catch (err) {
+    console.error("Error creating staff user:", err.response?.data || err);
+    const apiError = err.response?.data?.error;
 
-      if (apiError === "email_already_exists") {
-        setFieldErrors((p) => ({ ...p, email: "Ese email ya está registrado." }));
-      } else if (apiError === "staff_limit_reached") {
-        setError("Has alcanzado el máximo de usuarios de staff que permite tu plan.");
-      } else {
-        setError("No se pudo crear el usuario.");
-      }
-    } finally {
-      setSaving(false);
+    if (apiError === "email_already_exists") {
+      setFieldErrors((p) => ({ ...p, email: "Ese email ya está registrado." }));
+      toast.error("Ese email ya está registrado.", { id: toastId });
+    } else if (apiError === "staff_limit_reached") {
+      const msg = "Has alcanzado el máximo de usuarios de staff de tu plan.";
+      setError(msg);
+      toast.error(msg, { id: toastId });
+    } else {
+      toast.error("No se pudo crear el usuario.", { id: toastId });
+      setError("No se pudo crear el usuario.");
     }
-  };
+  } finally {
+    setSaving(false);
+  }
+};
 
   // estilos dark premium para inputs/select (evita “blanco feo”)
   const inputDarkStyle = {

@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
+import toast from 'react-hot-toast';
 
 function formatCurrencyMXN(value) {
   return new Intl.NumberFormat("es-MX", {
@@ -59,94 +60,90 @@ const [paidAt, setPaidAt] = useState(paidAtParam);
   }, [planPriceMXN, cashGiven]);
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
+  e.preventDefault();
+  setError("");
 
-    if (!membershipId || !planPriceCents) {
-      setError("Faltan datos de la membresía.");
+  if (!membershipId || !planPriceCents) {
+    toast.error("Faltan datos de la membresía.");
+    return;
+  }
+
+  if (paidAt) {
+    const d = new Date(paidAt);
+    if (Number.isNaN(d.getTime())) {
+      toast.error("La fecha del pago no es válida.");
+      return;
+    }
+    if (paidAt > todayYYYYMMDD()) {
+      toast.error("No puedes registrar pagos con fecha futura.");
+      return;
+    }
+  }
+
+  if (paymentMethod === "cash") {
+    const raw = String(cashGiven ?? "").trim();
+    const cg = Number(raw.replace(/,/g, ""));
+
+    if (raw === "" || !Number.isFinite(cg)) {
+      toast.error("Ingresa el efectivo recibido.");
       return;
     }
 
-    // ✅ Validación fecha (opcional pero útil)
-    if (paidAt) {
-      // paidAt viene "YYYY-MM-DD"
-      const d = new Date(paidAt);
-      if (Number.isNaN(d.getTime())) {
-        setError("La fecha del pago no es válida.");
-        return;
-      }
-      if (paidAt > todayYYYYMMDD()) {
-        setError("No puedes registrar pagos con fecha futura.");
-        return;
-      }
+    if (cg < planPriceMXN) {
+      toast.error("El efectivo recibido es menor al monto.");
+      return;
     }
-
-    // ✅ BLOQUEO: efectivo menor al monto
-    if (paymentMethod === "cash") {
-      const raw = String(cashGiven ?? "").trim();
-      const cg = Number(raw.replace(/,/g, ""));
-
-      if (raw === "" || !Number.isFinite(cg)) {
-        setError("Ingresa el efectivo recibido.");
-        return;
-      }
-
-      if (cg < planPriceMXN) {
-        setError("El efectivo recibido es menor al monto.");
-        return;
-      }
-    }
-
-    try {
-      setLoading(true);
-
-      let finalNotes = notes;
-
-      if (paymentMethod === "cash") {
-        const cg = Number(String(cashGiven ?? "").trim().replace(/,/g, ""));
-        if (Number.isFinite(cg)) {
-          const extraCash = `Efectivo recibido: $${cg.toFixed(2)} MXN`;
-          finalNotes = finalNotes ? `${finalNotes} | ${extraCash}` : extraCash;
-        }
-
-        if (change !== null) {
-          const extraChange = `Cambio entregado: $${change} MXN`;
-          finalNotes = finalNotes ? `${finalNotes} | ${extraChange}` : extraChange;
-        }
-      }
-
-      const payload = {
-  membershipId,
-  amountCents: planPriceCents,
-  paymentMethod,
-  notes: finalNotes,
-  paidAt: paidAt ? paidAt : undefined,  // ✅ aquí
-  idempotencyKey: idemKeyRef.current, // ✅ NUEVO
-};
-
-
-      const res = await apiClient.post("/sales", payload);
-      const sale = res.data;
-
-      navigate(`/ticket-preview?saleId=${sale.id}`);
-    } catch (err) {
-  console.error("POST /sales failed:", err);
-
-  const status = err?.response?.status;
-  const data = err?.response?.data;
-
-  if (data?.message) {
-    setError(data.message);
-  } else if (data?.error) {
-    setError(`Error (${status || "?"}): ${data.error}`);
-  } else {
-    setError("No se pudo registrar el pago.");
   }
-} finally {
-  setLoading(false);
-}
 
-  };
+  const toastId = toast.loading("Registrando pago...");
+
+  try {
+    setLoading(true);
+
+    let finalNotes = notes;
+
+    if (paymentMethod === "cash") {
+      const cg = Number(String(cashGiven ?? "").trim().replace(/,/g, ""));
+      if (Number.isFinite(cg)) {
+        const extraCash = `Efectivo recibido: $${cg.toFixed(2)} MXN`;
+        finalNotes = finalNotes ? `${finalNotes} | ${extraCash}` : extraCash;
+      }
+      if (change !== null) {
+        const extraChange = `Cambio entregado: $${change} MXN`;
+        finalNotes = finalNotes ? `${finalNotes} | ${extraChange}` : extraChange;
+      }
+    }
+
+    const payload = {
+      membershipId,
+      amountCents: planPriceCents,
+      paymentMethod,
+      notes: finalNotes,
+      paidAt: paidAt ? paidAt : undefined,
+      idempotencyKey: idemKeyRef.current,
+    };
+
+    const res = await apiClient.post("/sales", payload);
+    const sale = res.data;
+
+    toast.success("¡Pago registrado correctamente!", { id: toastId });
+    navigate(`/ticket-preview?saleId=${sale.id}`);
+  } catch (err) {
+    console.error("POST /sales failed:", err);
+
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+
+    let msg = "No se pudo registrar el pago.";
+    if (data?.message) msg = data.message;
+    else if (data?.error) msg = `Error: ${data.error}`;
+
+   toast.error(msg, { id: toastId });
+    setError(msg);
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="page-content">

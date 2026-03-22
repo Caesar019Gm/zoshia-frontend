@@ -1,6 +1,7 @@
 // src/pages/GymSettingsPage.jsx
 import React, { useEffect, useState } from 'react';
 import apiClient from '../api/client';
+import toast from 'react-hot-toast';
 
 export default function GymSettingsPage() {
   const [form, setForm] = useState({
@@ -50,29 +51,32 @@ export default function GymSettingsPage() {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setOkMsg('');
+  e.preventDefault();
+  setError("");
+  setOkMsg("");
 
-    try {
-      setSaving(true);
+  const toastId = toast.loading("Guardando cambios...");
 
-      // ✅ BACKEND: PUT /gym/me (no /gym/profile)
-      await apiClient.put('/gym/me', {
-        name: form.name,
-        phone: form.phone || null,
-        rfc: form.rfc || null,
-        logoUrl: form.logoUrl || null,
-      });
+  try {
+    setSaving(true);
 
-      setOkMsg('Datos guardados correctamente.');
-    } catch (err) {
-      console.error(err);
-      setError('No se pudo guardar los cambios.');
-    } finally {
-      setSaving(false);
-    }
-  };
+    await apiClient.put("/gym/me", {
+      name: form.name,
+      phone: form.phone || null,
+      rfc: form.rfc || null,
+      logoUrl: form.logoUrl || null,
+    });
+
+    toast.success("¡Datos guardados correctamente!", { id: toastId });
+    setOkMsg("Datos guardados correctamente.");
+  } catch (err) {
+    console.error(err);
+    toast.error("No se pudo guardar los cambios.", { id: toastId });
+    setError("No se pudo guardar los cambios.");
+  } finally {
+    setSaving(false);
+  }
+};
 
   if (loading) {
     return (

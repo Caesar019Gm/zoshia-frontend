@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import toast from 'react-hot-toast';
 
 function formatDate(isoOrDate) {
   if (!isoOrDate) return "—";
@@ -114,36 +115,37 @@ function MembersPage() {
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.fullName.trim()) return;
+  e.preventDefault();
+  if (!form.fullName.trim()) return;
 
-    try {
-      setSaving(true);
-      setError("");
+  const toastId = toast.loading("Creando miembro...");
 
-      const res = await api.post("/members", {
-        fullName: form.fullName,
-        email: form.email || null,
-        phone: form.phone || null,
-        birthDate: form.birthDate || null, // ✅ backend espera ISO8601
-        gender: form.gender || null, // ✅ backend valida isIn(...)
-      });
+  try {
+    setSaving(true);
+    setError("");
 
-      setMembers((prev) => [res.data, ...prev]);
-      setForm({
-        fullName: "",
-        email: "",
-        phone: "",
-        birthDate: "",
-        gender: "",
-      });
-    } catch (err) {
-      console.error(err);
-      setError("No se pudo crear el miembro.");
-    } finally {
-      setSaving(false);
-    }
-  };
+    const res = await api.post("/members", {
+      fullName: form.fullName,
+      email: form.email || null,
+      phone: form.phone || null,
+      birthDate: form.birthDate || null,
+      gender: form.gender || null,
+    });
+
+    setMembers((prev) => [res.data, ...prev]);
+    setForm({ fullName: "", email: "", phone: "", birthDate: "", gender: "" });
+    toast.success("¡Miembro creado correctamente!", { id: toastId });
+  } catch (err) {
+    console.error(err);
+    const msg = err?.response?.data?.error === "members_limit_reached"
+      ? "Alcanzaste el límite de miembros de tu plan."
+      : "No se pudo crear el miembro.";
+    toast.error(msg, { id: toastId });
+    setError(msg);
+  } finally {
+    setSaving(false);
+  }
+};
 
   const filteredMembers = useMemo(() => {
     const term = search.trim().toLowerCase();

@@ -1,6 +1,7 @@
 // src/pages/ReportsPage.jsx
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import apiClient from "../api/client";
+import toast from 'react-hot-toast';
 
 function formatDateTime(iso) {
   if (!iso) return "—";
@@ -138,35 +139,36 @@ export default function ReportsPage() {
   };
 
   const handleDownloadExcel = useCallback(async () => {
-    try {
-      setExporting(true);
-      setExportError("");
+  const toastId = toast.loading("Generando Excel...");
 
-      const res = await apiClient.get("/reports/sales/export.xlsx", {
-        responseType: "blob",
-        params: filtersParams,
-      });
+  try {
+    setExporting(true);
+    setExportError("");
 
-      downloadBlob(new Blob([res.data]), buildExcelFilename());
-    } catch (err) {
-      console.error("Error exportando Excel:", err);
+    const res = await apiClient.get("/reports/sales/export.xlsx", {
+      responseType: "blob",
+      params: filtersParams,
+    });
 
-      const status = err?.response?.status;
-      const msg = err?.response?.data?.message;
+    downloadBlob(new Blob([res.data]), buildExcelFilename());
+    toast.success("¡Excel descargado!", { id: toastId });
+  } catch (err) {
+    console.error("Error exportando Excel:", err);
 
-      if (status === 403) {
-        setExportError(msg || "Exportar Excel es una función de Plan Pro.");
-      } else if (status === 402) {
-        setExportError(msg || "Necesitas contratar un plan para usar esta función.");
-      } else if (err?.response?.data?.error === "gym_in_grace") {
-        setExportError("Tu gimnasio está en periodo de gracia. Renueva tu plan.");
-      } else {
-        setExportError("No se pudo exportar. Intenta de nuevo.");
-      }
-    } finally {
-      setExporting(false);
-    }
-  }, [filtersParams, from, to, paymentMethod]);
+    const status = err?.response?.status;
+    const msg = err?.response?.data?.message;
+
+    let errorMsg = "No se pudo exportar. Intenta de nuevo.";
+    if (status === 403) errorMsg = msg || "Exportar Excel es una función de Plan Pro.";
+    else if (status === 402) errorMsg = msg || "Necesitas contratar un plan para usar esta función.";
+    else if (err?.response?.data?.error === "gym_in_grace") errorMsg = "Tu gimnasio está en periodo de gracia. Renueva tu plan.";
+
+    toast.error(errorMsg, { id: toastId });
+    setExportError(errorMsg);
+  } finally {
+    setExporting(false);
+  }
+}, [filtersParams, from, to, paymentMethod]);
 
   useEffect(() => {
     loadBillingStatus();
