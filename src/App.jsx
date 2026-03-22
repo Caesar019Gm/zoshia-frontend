@@ -16,6 +16,13 @@ import NewSalePage from "./pages/NewSalePage";
 import GymSettingsPage from "./pages/GymSettingsPage";
 import BillingSuccessPage from "./pages/BillingSuccessPage";
 
+// Admin
+import AdminLoginPage from "./pages/admin/AdminLoginPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import AdminGymsPage from "./pages/admin/AdminGymsPage";
+import AdminLayout from "./components/admin/AdminLayout";
+import AdminRoute from "./components/admin/AdminRoute";
+
 import ProtectedRoute from "./components/ProtectedRoute";
 import Layout from "./components/Layout";
 import "./App.css";
@@ -23,7 +30,23 @@ import "./App.css";
 function App() {
   return (
     <Routes>
+      {/* Login normal */}
       <Route path="/login" element={<LoginPage />} />
+
+      {/* Login admin */}
+      <Route path="/admin/login" element={<AdminLoginPage />} />
+
+      {/* Panel admin protegido */}
+      <Route
+        element={
+          <AdminRoute>
+            <AdminLayout />
+          </AdminRoute>
+        }
+      >
+        <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+        <Route path="/admin/gyms" element={<AdminGymsPage />} />
+      </Route>
 
       {/* OWNER shell */}
       <Route
