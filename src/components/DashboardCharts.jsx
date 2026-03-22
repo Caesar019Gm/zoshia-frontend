@@ -6,7 +6,7 @@ import {
 } from "recharts";
 import apiClient from "../api/client";
 
-const COLORS = ["#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6"];
+const COLORS = ["#22c55e", "#ef4444", "#f59e0b", "#3b82f6", "#8b5cf6"];
 
 function CardChart({ title, subtitle, children, loading }) {
   return (
@@ -166,10 +166,10 @@ export default function DashboardCharts() {
 
       {/* 4. Estado de membresías */}
       <CardChart
-        title="🏷️ Estado de membresías"
-        subtitle="Distribución actual"
-        loading={loading}
-      >
+  title="👥 Miembros con membresía activa"
+  subtitle="Del total de miembros activos"
+  loading={loading}
+>
         {membershipsStatus.length === 0 ? (
           <p style={{ color: "#9ca3af", fontSize: 13 }}>Sin membresías registradas aún.</p>
         ) : (
