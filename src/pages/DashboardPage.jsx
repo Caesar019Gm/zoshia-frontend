@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import BillingBanner from "../components/BillingBanner";
 import DashboardCharts from "../components/DashboardCharts";
+import { SkeletonCards, SkeletonCharts, SkeletonCard } from "../components/SkeletonLoader";
 
 function DashboardPage() {
   const [summary, setSummary] = useState(null);
@@ -36,8 +37,17 @@ function DashboardPage() {
         <BillingBanner status={summary.gymStatus} />
       )}
 
-      {loading && <p>Cargando resumen...</p>}
       {!loading && error && <p>{error}</p>}
+
+    {/* ← AGREGA ESTO AQUÍ */}
+    {loading && (
+      <>
+        <SkeletonCard lines={2} />
+        <SkeletonCards />
+        <SkeletonCharts />
+      </>
+    )}
+
 
       {!loading && summary && (
         <>

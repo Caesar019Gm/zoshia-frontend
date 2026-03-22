@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import toast from 'react-hot-toast';
+import { SkeletonTable } from "../components/SkeletonLoader";
+
 
 function formatMoney(cents) {
   if (cents == null) return "—";
@@ -256,9 +258,9 @@ async function unarchivePlan(planId) {
           </label>
         </div>
 
-        {loading ? (
-          <p style={{ marginTop: 12 }}>Cargando...</p>
-        ) : visiblePlans.length === 0 ? (
+       {loading ? (
+      <SkeletonTable rows={4} cols={5} />
+    ) : visiblePlans.length === 0 ? (
           <p style={{ marginTop: 12 }}>No hay planes para mostrar.</p>
        ) : (
   <div

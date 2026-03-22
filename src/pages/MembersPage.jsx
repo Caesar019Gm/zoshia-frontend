@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import toast from 'react-hot-toast';
+import { SkeletonTable } from "../components/SkeletonLoader";
 
 function formatDate(isoOrDate) {
   if (!isoOrDate) return "—";
@@ -280,9 +281,9 @@ function MembersPage() {
           />
         </div>
 
-        {loading ? (
-          <p style={{ marginTop: 12 }}>Cargando...</p>
-        ) : filteredMembers.length === 0 ? (
+          {loading ? (
+      <SkeletonTable rows={6} cols={5} />
+    ) : filteredMembers.length === 0 ? (
           <p style={{ marginTop: 12 }}>No hay miembros que coincidan.</p>
         ) : (
           <div className="table-wrapper" style={{ marginTop: 12 }}>

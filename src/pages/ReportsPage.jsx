@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import apiClient from "../api/client";
 import toast from 'react-hot-toast';
+import { SkeletonTable } from "../components/SkeletonLoader";
 
 function formatDateTime(iso) {
   if (!iso) return "—";
@@ -325,11 +326,11 @@ export default function ReportsPage() {
     )}
 
 
-      {loading && (
-        <div className="card" style={{ marginTop: 16 }}>
-          Cargando ventas…
-        </div>
-      )}
+    {loading && (
+  <div className="card" style={{ marginTop: 16 }}>
+    <SkeletonTable rows={5} cols={5} />
+  </div>
+)}
 
       {error && (
         <div className="card" style={{ marginTop: 16, color: "#fecaca", fontSize: 14 }}>

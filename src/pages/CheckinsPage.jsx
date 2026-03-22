@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import apiClient from "../api/client";
 import toast from 'react-hot-toast';
+import { SkeletonTable } from "../components/SkeletonLoader";
 
 function formatTime(iso) {
   const d = new Date(iso);
@@ -406,7 +407,7 @@ async function handleSubmit(e) {
           </div>
         </div>
 
-        {loading && <p style={{ marginTop: 12 }}>Cargando check-ins…</p>}
+        {loading && <SkeletonTable rows={5} cols={4} />}
 
         {!loading && checkins.length === 0 && (
           <p style={{ marginTop: 12 }}>No hay entradas registradas para esta fecha.</p>
