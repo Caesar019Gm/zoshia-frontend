@@ -16,22 +16,34 @@ export default function LoginPage() {
 
 
   async function handleSubmit(e) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  e.preventDefault();
+  setError(null);
+  setLoading(true);
 
-    try {
-      const loggedUser = await login(email, password);
+  try {
+    const loggedUser = await login(email, password);
 
-      if (loggedUser.role === "staff") navigate("/scan-checkin");
-      else navigate("/dashboard");
-    } catch (err) {
-      console.error(err);
-      setError("Credenciales inválidas");
-    } finally {
-      setLoading(false);
+    if (loggedUser.role === "staff") navigate("/scan-checkin");
+    else navigate("/dashboard");
+  } catch (err) {
+    console.error(err);
+
+    const status = err?.response?.status;
+    const code = err?.response?.data?.error;
+
+    if (status === 403 && code === "gym_inactive") {
+      setError("Tu gimnasio está inactivo. Contacta a soporte para reactivarlo.");
+    } else if (status === 401 || code === "invalid_credentials") {
+      setError("Email o contraseña incorrectos.");
+    } else if (status === 500) {
+      setError("Error del servidor. Intenta de nuevo en unos momentos.");
+    } else {
+      setError("No se pudo iniciar sesión. Verifica tu conexión.");
     }
+  } finally {
+    setLoading(false);
   }
+}
 
   return (
     <div

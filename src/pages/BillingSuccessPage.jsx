@@ -11,12 +11,8 @@ export default function BillingSuccessPage() {
     const run = async () => {
       try {
         await apiClient.post("/billing/refresh");
-        if (sessionId) {
-          // endpoint opcional que te pongo abajo (sync)
-          await apiClient.post("/billing/sync", { sessionId });
-        }
       } catch (e) {
-        console.error(e);
+        console.error("Error refrescando plan después de pago:", e);
       } finally {
         navigate("/dashboard", { replace: true });
       }

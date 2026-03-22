@@ -591,12 +591,7 @@ font-size: 12px;
   background: #020617;
 }
 
-.ticket-powered {
-  margin-top: 8px;
-  text-align: center;
-  font-size: 0.7rem;
-  color: #6b7280;
-}
+
 /* ===== Ticket (pantalla) ===== */
 .ticket-preview{
   max-width: 420px;
@@ -609,6 +604,39 @@ font-size: 12px;
   font-size: 14px;
 }
 .ticket-preview p{ margin: 4px 0; }
+
+/* Premium separator for screen display */
+.ticket-hr {
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.35);
+  margin: 10px 0;
+  display: block;
+}
+
+/* Hide print-specific rule on screen */
+.ticket-rule {
+  display: none;
+}
+
+/* Footer styling for screen */
+.ticket-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.ticket-footer > div {
+  display: block;
+  line-height: 1.4;
+  margin: 0.25rem 0;
+}
+
+/* Hide print-specific footer on screen */
+.ticket-footer-print {
+  display: none;
+}
 
 /* ===== Impresión 80mm (ÚNICO BLOQUE PRINT) ===== */
 @media print {
@@ -662,6 +690,34 @@ font-size: 12px;
     margin: 1.5mm 0 !important;
     white-space: pre-wrap !important;
     overflow-wrap: anywhere !important;
+  }
+
+  /* Oculta separadores premium en impresión */
+  .ticket-hr {
+    display: none !important;
+  }
+
+  /* Muestra separadores con guiones para térmica */
+  .ticket-rule {
+    display: block !important;
+    text-align: center !important;
+    white-space: pre !important;
+    margin: 2mm 0 !important;
+  }
+
+  /* Oculta el footer HTML normal en impresión */
+  .ticket-footer {
+    display: none !important;
+  }
+
+  /* Muestra el footer en <pre> con saltos preservados */
+  .ticket-footer-print {
+    display: block !important;
+    white-space: pre !important;
+    margin-top: 2mm !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
   }
 
   /* opcional: logo fuera en impresión */
@@ -1117,6 +1173,4 @@ input:focus {
   width: max-content;   /* <- para que la tabla crezca por contenido */
   min-width: 720px;
 }
-
-
 
