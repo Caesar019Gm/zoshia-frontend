@@ -173,11 +173,17 @@ export default function DashboardCharts() {
           )}
         </CardChart>
 
-        {/* 2. Check-ins por día de semana */}
+      {/* 2. Check-ins por día de semana */}
         <CardChart
-          title="📅 Asistencia por día"
-          subtitle="Últimos 30 días"
-          loading={loading}
+        title="📅 Asistencia por día"
+        subtitle={
+            weekday.length > 0
+            ? `Último 30 días · Día más concurrido: ${
+                weekday.reduce((a, b) => (a.total > b.total ? a : b)).day
+                } (${weekday.reduce((a, b) => (a.total > b.total ? a : b)).total} visitas)`
+            : "Últimos 30 días"
+        }
+        loading={loading}
         >
           {weekday.length === 0 ? (
             <p style={{ color: "#9ca3af", fontSize: 13 }}>Sin check-ins registrados aún.</p>

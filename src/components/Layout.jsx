@@ -219,13 +219,22 @@ function Layout() {
 
       <main className="main-area">
         <header className="topbar">
-          <div>
-            <h1 className="page-title">
-              {role === "owner" ? "" : "Panel de Recepción"}
-            </h1>
-            <p className="page-subtitle">
-              {role === "owner" ? "" : "Escanea miembros y atiende el acceso"}
-            </p>
+        <div>
+          <h1 className="page-title">
+            {role === "owner" ? "" : "Panel de Recepción"}
+          </h1>
+          <p className="page-subtitle">
+            {role === "owner"
+              ? (() => {
+                  const hour = new Date().getHours();
+                  const greeting =
+                    hour < 12 ? "Buenos días" :
+                    hour < 18 ? "Buenas tardes" :
+                    "Buenas noches";
+                  return `${greeting}, ${user?.fullName?.split(" ")[0] || ""}  👋`;
+                })()
+              : "Escanea miembros y atiende el acceso"}
+          </p>
 
             {/* ✅ Banner global (verde/amarillo/rojo) */}
             {scanStatus && (
