@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import apiClient from "../api/client";
 import { QRCodeCanvas } from "qrcode.react";
 import toast from 'react-hot-toast';
+import CloudinaryUpload from "../components/CloudinaryUpload";
 
 /* ========= helpers ========= */
 
@@ -390,6 +391,18 @@ const handleAssignAndCharge = async () => {
     document.body.removeChild(link);
   };
 
+  const handlePhotoUpload = async (url) => {
+  const toastId = toast.loading("Guardando foto...");
+  try {
+    await apiClient.post(`/members/${member.id}/photo`, { photoUrl: url });
+    setMember((prev) => ({ ...prev, photoUrl: url }));
+    toast.success("¡Foto actualizada!", { id: toastId });
+  } catch (err) {
+    console.error(err);
+    toast.error("No se pudo guardar la foto.", { id: toastId });
+  }
+};
+
   return (
     <div className="page-wrap">
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
@@ -533,28 +546,35 @@ const handleAssignAndCharge = async () => {
             </button>
           </div>
 
-          {/* === Foto (si existe) === */}
-          {member.photoUrl && (
-            <div className="card" style={{ marginTop: 24 }}>
-              <h2>Foto</h2>
-              <div style={{ marginTop: 12, display: "flex", gap: 16, alignItems: "center" }}>
-                <img
-                  src={member.photoUrl}
-                  alt={`Foto de ${member.fullName || "miembro"}`}
-                  style={{
-                    width: 120,
-                    height: 120,
-                    borderRadius: 12,
-                    objectFit: "cover",
-                    border: "1px solid #334155",
-                  }}
-                />
-                <div style={{ fontSize: 13, color: "#9ca3af" }}>
-                  (Premium) Esta foto se actualiza con tu endpoint <code>/members/:id/photo</code>
+         {/* === Foto del miembro === */}
+          <div className="card" style={{ marginTop: 24 }}>
+            <h2>Foto del miembro</h2>
+            <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 4 }}>
+              Haz click en el círculo para subir o cambiar la foto. Máximo 5MB.
+            </p>
+
+            <div style={{ marginTop: 12, display: "flex", gap: 20, alignItems: "center" }}>
+              <CloudinaryUpload
+                currentPhotoUrl={member.photoUrl}
+                onUpload={handlePhotoUpload}
+              />
+
+              <div>
+                {member.photoUrl ? (
+                  <div style={{ fontSize: 13, color: "#86efac" }}>
+                    ✅ Foto cargada
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: "#9ca3af" }}>
+                    Sin foto aún — haz click en el círculo para subir una.
+                  </div>
+                )}
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
+                  La foto aparece al escanear el QR en recepción (Plan Premium).
                 </div>
               </div>
             </div>
-          )}
+          </div>
 
           {/* === QR del miembro === */}
           {member.qrToken && (
