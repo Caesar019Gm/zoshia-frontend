@@ -134,7 +134,7 @@ export default function LandingPage() {
               Iniciar sesión
             </button>
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => navigate("/register")}
               style={{
                 padding: "8px 16px",
                 borderRadius: 999,
@@ -202,7 +202,7 @@ export default function LandingPage() {
 
           <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => navigate("/register")}
               style={{
                 padding: "14px 28px",
                 borderRadius: 999,
@@ -355,7 +355,7 @@ export default function LandingPage() {
                 </ul>
 
                 <button
-                  onClick={() => navigate("/login")}
+                  onClick={() => navigate("/register")}
                   style={{
                     width: "100%",
                     padding: "12px",
@@ -394,7 +394,7 @@ export default function LandingPage() {
             30 días gratis, sin tarjeta de crédito.
           </p>
           <button
-            onClick={() => navigate("/login")}
+            onClick={() => navigate("/register")}
             style={{
               padding: "16px 36px",
               borderRadius: 999,
