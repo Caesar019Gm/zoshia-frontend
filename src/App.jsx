@@ -15,6 +15,7 @@ import TicketPreviewPage from "./pages/TicketPreviewPage";
 import NewSalePage from "./pages/NewSalePage";
 import GymSettingsPage from "./pages/GymSettingsPage";
 import BillingSuccessPage from "./pages/BillingSuccessPage";
+import LandingPage from "./pages/LandingPage";
 
 // Admin
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
@@ -31,6 +32,7 @@ function App() {
   return (
     <Routes>
       {/* Login normal */}
+      <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
 
       {/* Login admin */}
