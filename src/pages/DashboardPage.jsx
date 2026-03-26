@@ -4,7 +4,6 @@ import apiClient from "../api/client";
 import BillingBanner from "../components/BillingBanner";
 import DashboardCharts from "../components/DashboardCharts";
 import { SkeletonCards, SkeletonCharts, SkeletonCard } from "../components/SkeletonLoader";
-import AppNotifications from "../components/AppNotifications";
 import OnboardingTour from "../components/OnboardingTour";
 
 function DashboardPage() {
@@ -40,7 +39,6 @@ function DashboardPage() {
       )}
 
       {!loading && error && <p>{error}</p>}
-      {!loading && <AppNotifications />}
 
     {/* ← AGREGA ESTO AQUÍ */}
     {loading && (
