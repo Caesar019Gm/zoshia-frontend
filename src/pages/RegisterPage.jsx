@@ -107,10 +107,11 @@ setPendingGymName(form.gymName.trim());
         gymName: gymNameGoogle.trim(),
       });
 
-      const { token, user } = res.data;
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(user));
-      window.location.href = "/dashboard";
+      if (res.data.pending) {
+      setPendingApproval(true);
+      setPendingGymName(res.data.gymName);
+      return;
+    }
     } catch (err) {
       const code = err?.response?.data?.error;
       if (code === "email_already_exists") {
