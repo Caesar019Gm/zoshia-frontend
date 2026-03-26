@@ -7,29 +7,16 @@ import { QRCodeCanvas } from "qrcode.react";
 import toast from 'react-hot-toast';
 import CloudinaryUpload from "../components/CloudinaryUpload";
 
-
-/* ========= helpers ========= */
-
 function formatDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return d.toLocaleDateString("es-MX", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
+  return d.toLocaleDateString("es-MX", { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
 function formatDateTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return d.toLocaleString("es-MX", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return d.toLocaleString("es-MX", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 function computeMemberStatusFromMemberships(memberships) {
@@ -49,154 +36,95 @@ function computeAge(birthDateIso) {
 }
 
 function genderLabel(g) {
-  switch (g) {
-    case "male":
-      return "Hombre";
-    case "female":
-      return "Mujer";
-    case "non_binary":
-      return "No binario";
-    case "prefer_not_to_say":
-      return "Prefiere no decir";
-    default:
-      return "—";
-  }
+  const map = { male: "Hombre", female: "Mujer", non_binary: "No binario", prefer_not_to_say: "Prefiere no decir" };
+  return map[g] || "—";
 }
 
-// Normaliza filas que te llegan snake_case (de memberships/checkins/sales)
+function getInitials(name) {
+  if (!name) return "?";
+  return name.trim().split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
+}
+
 function normalizeHistory(data) {
   const member = data?.member || null;
-
   const memberships = (data?.memberships || []).map((m) => ({
-    id: m.id,
-    planId: m.planId ?? m.plan_id,
-    planName: m.planName ?? m.plan_name,
-    priceCents: m.priceCents ?? m.price_cents,
-    startDate: m.startDate ?? m.start_date,
-    endDate: m.endDate ?? m.end_date,
-    remainingSessions: m.remainingSessions ?? m.remaining_sessions,
-    status: m.status,
-    hasPayment: m.hasPayment ?? m.has_payment,
+    id: m.id, planId: m.planId ?? m.plan_id, planName: m.planName ?? m.plan_name,
+    priceCents: m.priceCents ?? m.price_cents, startDate: m.startDate ?? m.start_date,
+    endDate: m.endDate ?? m.end_date, remainingSessions: m.remainingSessions ?? m.remaining_sessions,
+    status: m.status, hasPayment: m.hasPayment ?? m.has_payment,
   }));
-
   const checkins = (data?.checkins || []).map((c) => ({
-    id: c.id,
-    checkedAt: c.checkedAt ?? c.checked_at,
-    type: c.type,
-    planName: c.planName ?? c.plan_name,
-    gymName: c.gymName ?? c.gym_name,
+    id: c.id, checkedAt: c.checkedAt ?? c.checked_at, type: c.type,
+    planName: c.planName ?? c.plan_name, gymName: c.gymName ?? c.gym_name,
   }));
-
   const sales = (data?.sales || []).map((s) => ({
-    id: s.id,
-    membershipId: s.membershipId ?? s.membership_id,
-    amountCents: s.amountCents ?? s.amount_cents,
-    paymentMethod: s.paymentMethod ?? s.payment_method,
-    notes: s.notes,
-    paidAt: s.paidAt ?? s.paid_at,     // ✅ agrega esto
-    createdAt: s.createdAt ?? s.created_at,
+    id: s.id, membershipId: s.membershipId ?? s.membership_id,
+    amountCents: s.amountCents ?? s.amount_cents, paymentMethod: s.paymentMethod ?? s.payment_method,
+    notes: s.notes, paidAt: s.paidAt ?? s.paid_at, createdAt: s.createdAt ?? s.created_at,
     planName: s.planName ?? s.plan_name,
   }));
-
   return { member, memberships, checkins, sales };
 }
 
-/* ========= component ========= */
+// ─── Estilos de tabla ────────────────────────────────────────────
+const thStyle = {
+  textAlign: "left", fontWeight: 700, fontSize: 11, letterSpacing: "0.06em",
+  padding: "10px 14px", borderBottom: "1px solid rgba(255,255,255,0.06)",
+  color: "rgba(148,163,184,0.8)", textTransform: "uppercase", whiteSpace: "nowrap",
+  background: "rgba(15,23,42,0.5)",
+};
+const tdStyle = {
+  padding: "11px 14px", borderBottom: "1px solid rgba(255,255,255,0.04)",
+  color: "#d1d5db", fontSize: 13, verticalAlign: "middle",
+};
 
 export default function MemberDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [gymPlan, setGymPlan] = useState(null);
-
   const gymId = user?.gymId;
   const memberId = Number(id || 0);
 
+  const [activeTab, setActiveTab] = useState("datos");
   const [member, setMember] = useState(null);
   const [memberships, setMemberships] = useState([]);
   const [checkins, setCheckins] = useState([]);
   const [sales, setSales] = useState([]);
-
   const [plans, setPlans] = useState([]);
-  const activePlans = useMemo(
-    () => plans.filter((p) => p.isActive !== false),
-    [plans]
-  );
-  const thStyle = {
-  textAlign: "left",
-  fontWeight: 700,
-  fontSize: 12,
-  letterSpacing: "0.02em",
-  padding: "12px 14px",
-  borderBottom: "1px solid #1f2937",
-  background: "#0f172a",
-  color: "#e5e7eb",
-  whiteSpace: "nowrap",
-};
-
-const tdStyle = {
-  padding: "12px 14px",
-  borderBottom: "1px solid #111827",
-  color: "#e5e7eb",
-  fontSize: 13,
-  verticalAlign: "middle",
-};
-
-const tdEllipsis = {
-  ...tdStyle,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
-};
-
-const trStyle = {};
-
-  const [editForm, setEditForm] = useState({
-    fullName: "",
-    phone: "",
-    email: "",
-    birthDate: "",
-    gender: "",
-  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const [assignForm, setAssignForm] = useState({
-    planId: "",
-    startDate: "",
-  });
   const [assignLoading, setAssignLoading] = useState(false);
   const [assignError, setAssignError] = useState(null);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const activePlans = useMemo(() => plans.filter((p) => p.isActive !== false), [plans]);
+
+  const [editForm, setEditForm] = useState({ fullName: "", phone: "", email: "", birthDate: "", gender: "" });
+  const [assignForm, setAssignForm] = useState({ planId: "", startDate: "" });
 
   const effectiveStatus = computeMemberStatusFromMemberships(memberships);
   const computedAge = computeAge(member?.birthDate);
+  const activeMembership = memberships.find(m => m.status === "active");
 
   const fetchHistory = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
-
       const res = await apiClient.get(`/members/${memberId}/history`);
       const normalized = normalizeHistory(res.data);
-
       setMember(normalized.member);
       setMemberships(normalized.memberships);
       setCheckins(normalized.checkins);
       setSales(normalized.sales);
-
       setEditForm({
         fullName: normalized.member?.fullName || "",
         phone: normalized.member?.phone || "",
         email: normalized.member?.email || "",
-        birthDate: normalized.member?.birthDate
-          ? String(normalized.member.birthDate).slice(0, 10) // yyyy-mm-dd
-          : "",
+        birthDate: normalized.member?.birthDate ? String(normalized.member.birthDate).slice(0, 10) : "",
         gender: normalized.member?.gender || "",
       });
     } catch (err) {
-      console.error(err);
       setError("No se pudo cargar el historial del miembro.");
     } finally {
       setLoading(false);
@@ -208,844 +136,543 @@ const trStyle = {};
     fetchHistory();
   }, [fetchHistory, memberId]);
 
-  // Cargar planes (si tu backend usa gymId del token, el params sobran, pero no estorban si lo ignora)
   useEffect(() => {
     async function loadPlans() {
       if (!gymId) return;
       try {
         const res = await apiClient.get("/plans", { params: { gymId } });
         setPlans(res.data || []);
-      } catch (err) {
-        console.error("Error cargando planes:", err);
-      }
+      } catch {}
     }
     loadPlans();
   }, [gymId]);
 
   useEffect(() => {
-  apiClient.get("/billing/status")
-    .then(res => setGymPlan(res.data?.plan || null))
-    .catch(() => setGymPlan(null));
-}, []);
-
-  // Si plan seleccionado deja de estar activo, lo limpiamos
-  useEffect(() => {
-    const activeIds = new Set(activePlans.map((p) => String(p.id)));
-    if (assignForm.planId && !activeIds.has(String(assignForm.planId))) {
-      setAssignForm((prev) => ({ ...prev, planId: "" }));
-    }
-  }, [activePlans, assignForm.planId]);
+    apiClient.get("/billing/status")
+      .then(res => setGymPlan(res.data?.plan || null))
+      .catch(() => setGymPlan(null));
+  }, []);
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;
-
-    if (name === "phone") {
-      const digits = value.replace(/\D/g, "").slice(0, 15);
-      setEditForm((prev) => ({ ...prev, phone: digits }));
-      return;
-    }
-
-    if (name === "fullName") {
-      const clean = value.replace(/\s+/g, " ").replace(/^\s/, "");
-      setEditForm((prev) => ({ ...prev, fullName: clean.slice(0, 80) }));
-      return;
-    }
-
-    if (name === "email") {
-      setEditForm((prev) => ({ ...prev, email: value.slice(0, 80) }));
-      return;
-    }
-
-    setEditForm((prev) => ({ ...prev, [name]: value }));
+    if (name === "phone") { setEditForm(p => ({ ...p, phone: value.replace(/\D/g, "").slice(0, 10) })); return; }
+    if (name === "fullName") { setEditForm(p => ({ ...p, fullName: value.replace(/\s+/g, " ").replace(/^\s/, "").slice(0, 80) })); return; }
+    setEditForm(p => ({ ...p, [name]: value }));
   };
 
-  const handleSaveMember = async (e) => {
-  if (e?.preventDefault) e.preventDefault();
-  if (!member) return;
-
-  const toastId = toast.loading("Guardando cambios...");
-
-  try {
-    setSaving(true);
-    setError("");
-
-    const payload = {
-      fullName: editForm.fullName?.trim() || null,
-      phone: editForm.phone || null,
-      email: editForm.email || null,
-      birthDate: editForm.birthDate || null,
-      gender: editForm.gender || null,
-    };
-
-    const res = await apiClient.put(`/members/${member.id}`, payload);
-    setMember(res.data.member);
-
-    setEditForm((prev) => ({
-      ...prev,
-      fullName: res.data.member?.fullName || prev.fullName,
-      phone: res.data.member?.phone || "",
-      email: res.data.member?.email || "",
-      birthDate: res.data.member?.birthDate
-        ? String(res.data.member.birthDate).slice(0, 10)
-        : "",
-      gender: res.data.member?.gender || "",
-    }));
-
-    toast.success("¡Cambios guardados!", { id: toastId });
-  } catch (err) {
-    console.error(err);
-    toast.error("No se pudo guardar el miembro.", { id: toastId });
-    setError("No se pudo guardar el miembro.");
-  } finally {
-    setSaving(false);
-  }
-};
+  const handleSaveMember = async () => {
+    if (!member) return;
+    const toastId = toast.loading("Guardando cambios...");
+    try {
+      setSaving(true);
+      const res = await apiClient.put(`/members/${member.id}`, {
+        fullName: editForm.fullName?.trim() || null,
+        phone: editForm.phone || null,
+        email: editForm.email || null,
+        birthDate: editForm.birthDate || null,
+        gender: editForm.gender || null,
+      });
+      setMember(res.data.member);
+      toast.success("¡Cambios guardados!", { id: toastId });
+    } catch {
+      toast.error("No se pudo guardar.", { id: toastId });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleAssignMembership = async () => {
-  if (!assignForm.planId) return;
-
-  const toastId = toast.loading("Asignando membresía...");
-
-  try {
-    setAssignLoading(true);
-    setAssignError(null);
-
-    const payload = {
-      memberId,
-      planId: Number(assignForm.planId),
-      startDate: assignForm.startDate || undefined,
-    };
-
-    await apiClient.post("/memberships", payload);
-    await fetchHistory();
-    setAssignForm({ planId: "", startDate: "" });
-    toast.success("¡Membresía asignada!", { id: toastId });
-  } catch (err) {
-    console.error(err);
-    toast.error("No se pudo asignar la membresía.", { id: toastId });
-    setAssignError("No se pudo asignar la membresía.");
-  } finally {
-    setAssignLoading(false);
-  }
-};
-
-const createMembership = async () => {
-  const payload = {
-    memberId,
-    planId: Number(assignForm.planId),
-    startDate: assignForm.startDate || undefined,
+    if (!assignForm.planId) return;
+    const toastId = toast.loading("Asignando membresía...");
+    try {
+      setAssignLoading(true);
+      setAssignError(null);
+      await apiClient.post("/memberships", { memberId, planId: Number(assignForm.planId), startDate: assignForm.startDate || undefined });
+      await fetchHistory();
+      setAssignForm({ planId: "", startDate: "" });
+      toast.success("¡Membresía asignada!", { id: toastId });
+    } catch {
+      toast.error("No se pudo asignar.", { id: toastId });
+      setAssignError("No se pudo asignar la membresía.");
+    } finally {
+      setAssignLoading(false);
+    }
   };
 
-  const res = await apiClient.post("/memberships", payload);
-  return res.data; // { membership, plan } (según tu backend)
-};
-
-const handleAssignAndCharge = async () => {
-  if (!assignForm.planId) return;
-
-  const toastId = toast.loading("Creando membresía...");
-
-  try {
-    setAssignLoading(true);
-    setAssignError(null);
-
-    const data = await createMembership();
-
-    const msId = data?.membership?.id;
-    const priceCents = data?.plan?.priceCents ?? data?.plan?.price_cents;
-    const planName = data?.plan?.name || "";
-    const startDate = data?.membership?.startDate
-      ? String(data.membership.startDate).slice(0, 10)
-      : (assignForm.startDate || "");
-
-    if (!msId || !priceCents) {
-      toast.error("Se creó la membresía pero faltan datos para el pago.", { id: toastId });
-      setAssignError("Se creó la membresía, pero faltan datos para registrar el pago.");
-      return;
+  const handleAssignAndCharge = async () => {
+    if (!assignForm.planId) return;
+    const toastId = toast.loading("Creando membresía...");
+    try {
+      setAssignLoading(true);
+      const data = await apiClient.post("/memberships", { memberId, planId: Number(assignForm.planId), startDate: assignForm.startDate || undefined }).then(r => r.data);
+      const msId = data?.membership?.id;
+      const priceCents = data?.plan?.priceCents ?? data?.plan?.price_cents;
+      if (!msId || !priceCents) { toast.error("Faltan datos para el pago.", { id: toastId }); return; }
+      toast.success("¡Membresía creada!", { id: toastId });
+      const params = new URLSearchParams();
+      params.set("membershipId", String(msId));
+      params.set("amountCents", String(priceCents));
+      params.set("planName", data?.plan?.name || "");
+      navigate(`/new-sale?${params.toString()}`);
+    } catch {
+      toast.error("No se pudo crear.", { id: toastId });
+    } finally {
+      setAssignLoading(false);
     }
-
-    toast.success("¡Membresía creada! Redirigiendo al cobro...", { id: toastId });
-
-    const params = new URLSearchParams();
-    params.set("membershipId", String(msId));
-    params.set("amountCents", String(priceCents));
-    params.set("planName", planName);
-    if (startDate) params.set("paidAt", startDate);
-
-    navigate(`/new-sale?${params.toString()}`);
-  } catch (err) {
-    console.error(err);
-    toast.error("No se pudo crear la membresía.", { id: toastId });
-    setAssignError("No se pudo crear la membresía y cobrar.");
-  } finally {
-    setAssignLoading(false);
-  }
-};
-  
+  };
 
   const handleDownloadQR = () => {
     const canvas = document.getElementById("member-qr-canvas");
     if (!canvas || !member) return;
-
-    const pngUrl = canvas
-      .toDataURL("image/png")
-      .replace("image/png", "image/octet-stream");
-
     const link = document.createElement("a");
-    link.href = pngUrl;
-    link.download = `member_${member.id}_qr.png`;
+    link.href = canvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
+    link.download = `qr_${member.id}.png`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   const handlePhotoUpload = async (url) => {
-  const toastId = toast.loading("Guardando foto...");
-  try {
-    await apiClient.post(`/members/${member.id}/photo`, { photoUrl: url });
-    setMember((prev) => ({ ...prev, photoUrl: url }));
-    toast.success("¡Foto actualizada!", { id: toastId });
-  } catch (err) {
-    console.error(err);
-    toast.error("No se pudo guardar la foto.", { id: toastId });
-  }
-};
+    const toastId = toast.loading("Guardando foto...");
+    try {
+      await apiClient.post(`/members/${member.id}/photo`, { photoUrl: url });
+      setMember(prev => ({ ...prev, photoUrl: url }));
+      toast.success("¡Foto actualizada!", { id: toastId });
+    } catch {
+      toast.error("No se pudo guardar la foto.", { id: toastId });
+    }
+  };
+
+  const TABS = [
+    { id: "datos", label: "Datos" },
+    { id: "membresias", label: `Membresías (${memberships.length})` },
+    { id: "pagos", label: `Pagos (${sales.length})` },
+    { id: "checkins", label: `Check-ins (${checkins.length})` },
+  ];
+
+  if (loading) return (
+    <div className="page-wrap">
+      <div className="card" style={{ marginTop: 16, textAlign: "center", padding: 40, color: "#9ca3af" }}>
+        Cargando miembro…
+      </div>
+    </div>
+  );
+
+  if (error || !member) return (
+    <div className="page-wrap">
+      <div className="card" style={{ marginTop: 16, color: "#fecaca" }}>{error || "Miembro no encontrado"}</div>
+    </div>
+  );
 
   return (
     <div className="page-wrap">
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h1 className="page-title">Historial del miembro</h1>
-          <p className="page-subtitle">Detalle de datos, membresías y check-ins.</p>
+          <h1 className="page-title" style={{ textAlign: "left", margin: 0 }}>Detalle del miembro</h1>
+          <p className="page-subtitle" style={{ textAlign: "left", marginTop: 4 }}>Membresías, pagos y asistencia</p>
         </div>
-
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => navigate(-1)}
-          >
-            ⬅ Volver
-          </button>
-          <Link to="/members" className="secondary-btn">
-            Ir a lista de miembros
-          </Link>
-        </div>
+        <button className="secondary-btn" onClick={() => navigate(-1)}>← Volver</button>
       </div>
 
-      {loading && (
-        <div className="card" style={{ marginTop: 16 }}>
-          Cargando historial…
-        </div>
-      )}
+      {/* Layout 2 columnas */}
+      <div className="member-detail-grid" style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 20, alignItems: "start" }}>
 
-      {error && (
-        <div className="card" style={{ marginTop: 16, color: "#fecaca" }}>
-          {error}
-        </div>
-      )}
+        {/* ─── COLUMNA IZQUIERDA ─── */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-      {!loading && member && (
-        <>
-          {/* === Datos del miembro + edición === */}
-          <div className="card" style={{ marginTop: 16 }}>
-            <h2>Datos del miembro</h2>
-
-            <form
-              onSubmit={handleSaveMember}
-              style={{
-                marginTop: 12,
-                display: "grid",
-                gap: 12,
-                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              }}
-            >
-              <label>
-                Nombre
-                <input
-                  name="fullName"
-                  value={editForm.fullName}
-                  onChange={handleEditChange}
-                  minLength={2}
-                  maxLength={80}
-                />
-              </label>
-
-              <label>
-                Teléfono
-                <input
-                  name="phone"
-                  value={editForm.phone}
-                  onChange={handleEditChange}
-                  inputMode="numeric"
-                  pattern="\d{7,15}"
-                  maxLength={15}
-                />
-              </label>
-
-              <label>
-                Email
-                <input
-                  name="email"
-                  type="email"
-                  value={editForm.email}
-                  onChange={handleEditChange}
-                  maxLength={80}
-                />
-              </label>
-
-              <label>
-                Fecha de nacimiento
-                <input
-                  name="birthDate"
-                  type="date"
-                  value={editForm.birthDate}
-                  onChange={handleEditChange}
-                />
-                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                  Edad: <strong>{computedAge ?? "—"}</strong>
+          {/* Card perfil */}
+          <div className="card" style={{ textAlign: "center" }}>
+            {/* Foto / avatar */}
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
+              {gymPlan === "premium" ? (
+                <CloudinaryUpload currentPhotoUrl={member.photoUrl} onUpload={handlePhotoUpload} />
+              ) : (
+                <div style={{ textAlign: "center" }}>
+                  <div style={{
+                    width: 96, height: 96, borderRadius: "50%",
+                    background: "rgba(34,197,94,0.15)", border: "2px solid rgba(34,197,94,0.3)",
+                    display: "grid", placeItems: "center",
+                    fontSize: 28, fontWeight: 900, color: "#86efac",
+                    margin: "0 auto 8px",
+                  }}>
+                    {member.photoUrl
+                      ? <img src={member.photoUrl} alt="" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} />
+                      : getInitials(member.fullName)
+                    }
+                  </div>
+                  <div style={{ fontSize: 11, color: "#fde68a" }}>🔒 Foto requiere Premium</div>
+                  <a href="/billing" style={{ fontSize: 11, color: "#22c55e", textDecoration: "none" }}>Ver planes →</a>
                 </div>
-              </label>
+              )}
+            </div>
 
-              <label>
-                Género
-                <select
-                  name="gender"
-                  value={editForm.gender || ""}
-                  onChange={handleEditChange}
-                >
-                  <option value="">—</option>
-                  <option value="male">Hombre</option>
-                  <option value="female">Mujer</option>
-                  <option value="non_binary">No binario</option>
-                  <option value="prefer_not_to_say">Prefiere no decir</option>
-                </select>
-                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                  Actual: <strong>{genderLabel(member.gender)}</strong>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#f9fafb", marginBottom: 4 }}>{member.fullName}</div>
+
+            {/* Badge estado */}
+            <span style={{
+              display: "inline-block", padding: "4px 14px", borderRadius: 999,
+              fontSize: 12, fontWeight: 700,
+              background: effectiveStatus === "active" ? "rgba(34,197,94,0.15)" : "rgba(148,163,184,0.1)",
+              color: effectiveStatus === "active" ? "#86efac" : "#9ca3af",
+              border: `1px solid ${effectiveStatus === "active" ? "rgba(34,197,94,0.3)" : "rgba(148,163,184,0.2)"}`,
+            }}>
+              {effectiveStatus === "active" ? "✓ Activo" : "Sin membresía"}
+            </span>
+
+            {/* Membresía activa */}
+            {activeMembership && (
+              <div style={{ marginTop: 16, padding: "10px 12px", borderRadius: 10, background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.2)", textAlign: "left" }}>
+                <div style={{ fontSize: 11, color: "#6b7280", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Membresía activa</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#e5e7eb" }}>{activeMembership.planName}</div>
+                <div style={{ fontSize: 12, color: "#86efac", marginTop: 2 }}>
+                  Vence {formatDate(activeMembership.endDate)}
                 </div>
-              </label>
-
-              <div>
-                <span style={{ fontSize: 14, color: "#9ca3af" }}>
-                  Estado actual
-                </span>
-                <p style={{ marginTop: 4, fontWeight: "bold" }}>
-                  {effectiveStatus === "active" ? "Activo" : "Inactivo"}
-                </p>
-                <p style={{ fontSize: 12, color: "#6b7280" }}>
-                  Este estado se actualiza automáticamente según sus membresías
-                  (active/expired).
-                </p>
               </div>
-            </form>
+            )}
 
-            <p style={{ marginTop: 12, fontSize: 13, color: "#9ca3af" }}>
-              Creado el: <strong>{formatDate(member.createdAt)}</strong>
-            </p>
+            {activeMembership?.endDate && (() => {
+              const daysLeft = Math.ceil((new Date(activeMembership.endDate) - new Date()) / (1000 * 60 * 60 * 24));
+              if (daysLeft <= 7 && daysLeft >= 0) return (
+                <div style={{ marginTop: 10 }}>
+                  <div style={{ fontSize: 11, color: "#fde68a", marginBottom: 6 }}>
+                    ⚠️ Vence en {daysLeft} día{daysLeft !== 1 ? "s" : ""}
+                  </div>
+                  <button
+                    className="primary-btn"
+                    style={{ width: "100%", fontSize: 12, padding: "8px" }}
+                    onClick={() => { setActiveTab("datos"); }}
+                  >
+                    🔄 Renovar membresía
+                  </button>
+                </div>
+              );
+              return null;
+            })()}
 
-            <button
-              type="button"
-              className="primary-btn"
-              style={{ marginTop: 12 }}
-              onClick={() => handleSaveMember()}
-              disabled={saving}
-            >
-              {saving ? "Guardando…" : "Guardar cambios"}
-            </button>
-          </div>
-
-         {/* === Foto del miembro === */}
-<div className="card" style={{ marginTop: 24 }}>
-  <h2>Foto del miembro</h2>
-  <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 4 }}>
-    Haz click en el círculo para subir o cambiar la foto. Máximo 5MB.
-  </p>
-
-  <div style={{ marginTop: 12, display: "flex", gap: 20, alignItems: "center" }}>
-
-    {gymPlan === "premium" ? (
-      // ✅ Premium — uploader normal
-      <CloudinaryUpload
-        currentPhotoUrl={member.photoUrl}
-        onUpload={handlePhotoUpload}
-      />
-    ) : (
-      // 🔒 No Premium — círculo deshabilitado con tooltip
-      <div
-        title="Requiere Plan Premium"
-        style={{
-          width: 120, height: 120, borderRadius: "50%",
-          border: "2px dashed rgba(148,163,184,0.2)",
-          display: "grid", placeItems: "center",
-          background: "rgba(15,23,42,0.55)",
-          cursor: "not-allowed", position: "relative",
-          overflow: "hidden",
-        }}
-      >
-        {member.photoUrl ? (
-          <img src={member.photoUrl} alt="Foto"
-            style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.4 }} />
-        ) : (
-          <div style={{ textAlign: "center", color: "#6b7280", fontSize: 12 }}>
-            <div style={{ fontSize: 24 }}>🔒</div>
-            <div style={{ marginTop: 4 }}>Premium</div>
-          </div>
-        )}
-      </div>
-    )}
-
-        <div>
-          {gymPlan === "premium" ? (
-            member.photoUrl ? (
-              <div style={{ fontSize: 13, color: "#86efac" }}>✅ Foto cargada</div>
-            ) : (
-              <div style={{ fontSize: 13, color: "#9ca3af" }}>
-                Sin foto aún — haz click en el círculo para subir una.
-              </div>
-            )
-          ) : (
-            <div>
-              <div style={{ fontSize: 13, color: "#fde68a", fontWeight: 700 }}>
-                🔒 Requiere Plan Premium
-              </div>
-              <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 4 }}>
-                Actualiza tu plan para subir fotos de miembros.
-              </div>
-              <a href="/billing" style={{
-                display: "inline-block", marginTop: 8,
-                fontSize: 12, color: "#22c55e",
-                textDecoration: "none", fontWeight: 600,
-              }}>
-                Ver planes →
-              </a>
+            {/* Visitas del mes */}
+          {checkins.length > 0 && (
+            <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", padding: "10px 12px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
+              <span style={{ fontSize: 12, color: "#6b7280" }}>📊 Visitas este mes</span>
+              <span style={{ fontSize: 13, fontWeight: 800, color: "#93c5fd" }}>
+                {checkins.filter(c => {
+                  const d = new Date(c.checkedAt);
+                  const now = new Date();
+                  return c.type === "entry" && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                }).length}
+              </span>
             </div>
           )}
-          <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-            La foto aparece al escanear el QR en recepción (Plan Premium).
+
+            {/* Info rápida */}
+            <div style={{ marginTop: 16, textAlign: "left", display: "flex", flexDirection: "column", gap: 8 }}>
+              {member.phone && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "#6b7280" }}>📱 Teléfono</span>
+                  <span style={{ color: "#e5e7eb", fontWeight: 600 }}>{member.phone}</span>
+                </div>
+              )}
+              {computedAge && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                  <span style={{ color: "#6b7280" }}>🎂 Edad</span>
+                  <span style={{ color: "#e5e7eb", fontWeight: 600 }}>{computedAge} años</span>
+                </div>
+              )}
+              {member.email && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, gap: 8 }}>
+                  <span style={{ color: "#6b7280", flexShrink: 0 }}>📧</span>
+                  <span style={{ color: "#e5e7eb", fontSize: 12, wordBreak: "break-all" }}>{member.email}</span>
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                <span style={{ color: "#6b7280" }}>📅 Registro</span>
+                <span style={{ color: "#e5e7eb" }}>{formatDate(member.createdAt)}</span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-    </div>
 
-          {/* === QR del miembro === */}
+          {/* Card QR */}
           {member.qrToken && (
-            <div className="card" style={{ marginTop: 24 }}>
-              <h2>Código QR del miembro</h2>
-              <p style={{ marginTop: 4, fontSize: 14, color: "#d1d5db" }}>
-                Escanea este código en recepción para registrar la entrada.
-              </p>
-
-              <div
-                style={{
-                  marginTop: 16,
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 24,
-                  alignItems: "center",
-                }}
-              >
+            <div className="card" style={{ textAlign: "center" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#e5e7eb", marginBottom: 12 }}>Código QR</div>
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
                 <QRCodeCanvas
                   id="member-qr-canvas"
                   value={member.qrToken}
-                  size={290}
+                  size={180}
                   bgColor="#ffffff"
                   fgColor="#000000"
                   includeMargin={true}
+                  style={{ borderRadius: 8 }}
                 />
-
-                <div>
-                  <p style={{ fontSize: 14 }}>
-                    <strong>QR Token:</strong> {member.qrToken}
-                  </p>
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    style={{ marginTop: 12 }}
-                    onClick={handleDownloadQR}
-                  >
-                    Descargar PNG
-                  </button>
-                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                <button
+                  className="secondary-btn"
+                  style={{ fontSize: 12, padding: "6px 12px" }}
+                  onClick={handleDownloadQR}
+                >
+                  ⬇ Descargar
+                </button>
+                <button
+                  className="secondary-btn"
+                  style={{ fontSize: 12, padding: "6px 12px" }}
+                  onClick={() => { navigator.clipboard.writeText(member.qrToken); toast.success("QR copiado"); }}
+                >
+                  📋 Copiar
+                </button>
               </div>
             </div>
           )}
+        </div>
 
-          {/* === Asignar nueva membresía === */}
-          <div className="card" style={{ marginTop: 24 }}>
-            <h2>Asignar nueva membresía</h2>
-
-            {activePlans.length === 0 && (
-              <p style={{ marginTop: 8, fontSize: 14 }}>
-                No hay planes activos. Crea uno en <strong>Planes</strong> o reactiva un plan.
-              </p>
-            )}
-
-            {plans.length > 0 && (
-              <form
-                className="form-grid"
-                style={{ marginTop: 12 }}
-                onSubmit={(e) => e.preventDefault()}
+        {/* ─── COLUMNA DERECHA ─── */}
+        <div>
+          {/* Tabs */}
+          <div style={{ display: "flex", gap: 4, marginBottom: 16, background: "rgba(15,23,42,0.6)", padding: 4, borderRadius: 12, border: "1px solid rgba(148,163,184,0.12)" }}>
+            {TABS.map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  flex: 1, padding: "8px 12px", borderRadius: 8, border: "none",
+                  background: activeTab === tab.id ? "rgba(34,197,94,0.15)" : "transparent",
+                  color: activeTab === tab.id ? "#86efac" : "#6b7280",
+                  fontWeight: activeTab === tab.id ? 700 : 500,
+                  fontSize: 13, cursor: "pointer",
+                  transition: "all 0.15s ease",
+                  outline: "none",
+                }}
               >
-                <label>
-                  Plan
-                  <select
-                    value={assignForm.planId}
-                    onChange={(e) =>
-                      setAssignForm((prev) => ({
-                        ...prev,
-                        planId: e.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Selecciona un plan…</option>
-                    {activePlans.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — ${(p.priceCents / 100).toFixed(2)} MXN
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Fecha de inicio
-                  <input
-                    type="date"
-                    value={assignForm.startDate}
-                    onChange={(e) =>
-                      setAssignForm((prev) => ({
-                        ...prev,
-                        startDate: e.target.value,
-                      }))
-                    }
-                  />
-                </label>
-
-              <div style={{ display: "flex", alignItems: "flex-end", gap: 10 }}>
-                 <button
-                  type="button"
-                  className="primary-btn"
-                  disabled={assignLoading || !assignForm.planId}
-                  onClick={handleAssignMembership}
-                >
-                  {assignLoading ? "Asignando…" : "Asignar membresía"}
-                </button>
-
-                  <button
-                type="button"
-                className="secondary-btn"
-                disabled={assignLoading || !assignForm.planId}
-                onClick={handleAssignAndCharge}
-              >
-                {assignLoading ? "Creando…" : "Crear y cobrar"}
+                {tab.label}
               </button>
-              </div>
-
-              </form>
-            )}
-
-            {assignError && (
-              <p style={{ marginTop: 8, color: "#fecaca" }}>{assignError}</p>
-            )}
+            ))}
           </div>
 
-      {/* === Membresías === */}
-<div className="card" style={{ marginTop: 24 }}>
-  <h2>Membresías</h2>
+          {/* Tab: Datos */}
+          {activeTab === "datos" && (
+            <div className="card">
+              <h2 style={{ margin: "0 0 20px" }}>Editar datos</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase", gridColumn: "span 2" }}>
+                  Nombre completo
+                  <input name="fullName" value={editForm.fullName} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                </label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  Teléfono
+                  <input name="phone" value={editForm.phone} onChange={handleEditChange} inputMode="numeric" maxLength={10} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                </label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  Email
+                  <input name="email" type="email" value={editForm.email} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                </label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  Fecha de nacimiento
+                  <input name="birthDate" type="date" value={editForm.birthDate} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                </label>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                  Género
+                  <select name="gender" value={editForm.gender || ""} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+                    <option value="">—</option>
+                    <option value="male">Hombre</option>
+                    <option value="female">Mujer</option>
+                    <option value="non_binary">No binario</option>
+                    <option value="prefer_not_to_say">Prefiere no decir</option>
+                  </select>
+                </label>
+              </div>
+              <button className="primary-btn" style={{ marginTop: 20 }} onClick={handleSaveMember} disabled={saving}>
+                {saving ? "Guardando…" : "Guardar cambios"}
+              </button>
 
-  {memberships.length === 0 && (
-    <p style={{ marginTop: 8 }}>
-      Este miembro aún no tiene membresías registradas.
-    </p>
-  )}
+              {/* Asignar membresía */}
+              {activePlans.length > 0 && (
+  <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+    <h3 style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 700 }}>Asignar nueva membresía</h3>
 
-  {memberships.length > 0 && (
-    <div
-      className="table-wrapper"
-      style={{
-        marginTop: 12,
-        overflowX: "auto",
-        borderRadius: 12,
-        border: "1px solid #1f2937",
-      }}
-    >
-      <table
-        className="table"
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          tableLayout: "fixed",
-          minWidth: 900,
-        }}
-      >
-        {/* 🔒 Proporciones fijas por columna */}
-        <colgroup>
-          <col style={{ width: "26%" }} /> {/* Plan */}
-          <col style={{ width: "20%" }} /> {/* Inicio */}
-          <col style={{ width: "20%" }} /> {/* Fin */}
-          <col style={{ width: "16%" }} /> {/* Sesiones */}
-          <col style={{ width: "12%" }} /> {/* Estado */}
-          <col style={{ width: "18%" }} /> {/* Acciones */}
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th style={thStyle}>Plan</th>
-            <th style={thStyle}>Inicio</th>
-            <th style={thStyle}>Fin</th>
-            <th style={{ ...thStyle, textAlign: "right" }}>Sesiones</th>
-            <th style={thStyle}>Estado</th>
-            <th style={{ ...thStyle, textAlign: "right" }}>Acciones</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {memberships.map((m) => (
-            <tr key={m.id} style={trStyle}>
-              {/* Plan con ellipsis para que no “reviente” la tabla */}
-              <td style={tdEllipsis} title={m.planName || ""}>
-                {m.planName}
-              </td>
-
-              <td style={tdStyle}>{formatDate(m.startDate)}</td>
-              <td style={tdStyle}>{formatDate(m.endDate)}</td>
-
-              <td
-                style={{
-                  ...tdStyle,
-                  textAlign: "right",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                {m.remainingSessions == null ? "—" : m.remainingSessions}
-              </td>
-
-              <td style={tdStyle}>
-                {/* Badge simple, no estira */}
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    border: "1px solid #334155",
-                    color: "#e5e7eb",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {m.status}
-                </span>
-              </td>
-
-              <td style={{ ...tdStyle, textAlign: "right" }}>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-  type="button"
-  className="secondary-btn"
-  disabled={m.status === "expired" || m.hasPayment}
-  title={
-    m.status === "expired"
-      ? "Esta membresía ya expiró. Crea una nueva."
-      : m.hasPayment
-        ? "Esta membresía ya tiene un pago registrado."
-        : ""
-  }
-  onClick={() => {
-    if (m.hasPayment || m.status === "expired") return;
-
-    const params = new URLSearchParams();
-    params.set("membershipId", String(m.id));
-
-    if (m.priceCents != null) {
-      params.set("amountCents", String(m.priceCents));
-    }
-
-    params.set("memberId", String(member.id));
-    params.set("memberName", member.fullName || "");
-    params.set("planName", m.planName || "");
-    params.set("membershipStatus", m.status || "");
-
-    navigate(`/new-sale?${params.toString()}`);
-  }}
->
-  {m.hasPayment ? "Pagado" : "Registrar pago"}
-</button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )}
-</div>
-
-         {/* === Pagos del miembro === */}
-<div className="card" style={{ marginTop: 24 }}>
-  <h2>Pagos del miembro</h2>
-
-  {sales.length === 0 && (
-    <p style={{ marginTop: 8 }}>
-      Este miembro aún no tiene pagos registrados.
-    </p>
-  )}
-
-  {sales.length > 0 && (
-    <div
-      className="table-wrapper"
-      style={{
-        marginTop: 12,
-        overflowX: "auto",
-        borderRadius: 12,
-        border: "1px solid #1f2937",
-      }}
-    >
-      <table
-        className="table"
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          tableLayout: "fixed",
-          minWidth: 920,
-        }}
-      >
-        {/* 🔒 Proporciones */}
-        <colgroup>
-          <col style={{ width: "18%" }} /> {/* Fecha */}
-          <col style={{ width: "22%" }} /> {/* Plan */}
-          <col style={{ width: "14%" }} /> {/* Método */}
-          <col style={{ width: "14%" }} /> {/* Monto */}
-          <col style={{ width: "20%" }} /> {/* Notas */}
-          <col style={{ width: "12%" }} /> {/* Acciones */}
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th style={thStyle}>Fecha</th>
-            <th style={thStyle}>Plan</th>
-            <th style={thStyle}>Método</th>
-            <th style={{ ...thStyle, textAlign: "right" }}>Monto</th>
-            <th style={thStyle}>Notas</th>
-            <th style={{ ...thStyle, textAlign: "right" }}>Acciones</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {sales.map((s) => (
-            <tr key={s.id}>
-              <td style={tdStyle}>
-                {formatDateTime(s.paidAt || s.createdAt)}
-              </td>
-
-              <td style={tdEllipsis} title={s.planName || ""}>
-                {s.planName || "—"}
-              </td>
-
-              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-                {s.paymentMethod}
-              </td>
-
-              <td
-                style={{
-                  ...tdStyle,
-                  textAlign: "right",
-                  fontVariantNumeric: "tabular-nums",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {`$${(s.amountCents / 100).toFixed(2)} MXN`}
-              </td>
-
-              <td style={tdEllipsis} title={s.notes || ""}>
-                {s.notes || "—"}
-              </td>
-
-              <td style={{ ...tdStyle, textAlign: "right" }}>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <Link
-                    to={`/ticket-preview?saleId=${s.id}`}
-                    className="secondary-btn"
-                    style={{ whiteSpace: "nowrap" }}
-                  >
-                    Ver ticket
-                  </Link>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )}
-</div>
-          {/* === Últimos check-ins === */}
-<div className="card" style={{ marginTop: 24, marginBottom: 24 }}>
-  <h2>Últimos check-ins</h2>
-
-  {checkins.length === 0 && (
-    <p style={{ marginTop: 8 }}>
-      Este miembro todavía no tiene check-ins registrados.
-    </p>
-  )}
-
-  {checkins.length > 0 && (
-    <div
-      className="table-wrapper"
-      style={{
-        marginTop: 12,
-        overflowX: "auto",
-        borderRadius: 12,
-        border: "1px solid #1f2937",
-      }}
-    >
-      <table
-        className="table"
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          tableLayout: "fixed",
-          minWidth: 680,
-        }}
-      >
-        {/* 🔒 Proporciones */}
-        <colgroup>
-          <col style={{ width: "34%" }} /> {/* Fecha/Hora */}
-          <col style={{ width: "18%" }} /> {/* Tipo */}
-          <col style={{ width: "48%" }} /> {/* Plan */}
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th style={thStyle}>Fecha / Hora</th>
-            <th style={thStyle}>Tipo</th>
-            <th style={thStyle}>Plan</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {checkins.map((c) => (
-            <tr key={c.id}>
-              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-                {formatDateTime(c.checkedAt)}
-              </td>
-
-              <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-                {c.type}
-              </td>
-
-              <td style={tdEllipsis} title={c.planName || ""}>
-                {c.planName || "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )}
-</div>
-        </>
+    {activeMembership ? (
+      <div style={{ padding: "12px 14px", borderRadius: 10, background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.2)" }}>
+        <p style={{ margin: 0, fontSize: 13, color: "#86efac" }}>
+          ✅ Membresía activa hasta <strong>{formatDate(activeMembership.endDate)}</strong>. 
+          Puedes renovar cuando esté por vencer.
+        </p>
+      </div>
+    ) : (
+      <>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+            Plan
+            <select value={assignForm.planId} onChange={e => setAssignForm(p => ({ ...p, planId: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+              <option value="">Selecciona un plan…</option>
+              {activePlans.map(p => (
+                <option key={p.id} value={p.id}>{p.name} — ${(p.priceCents / 100).toFixed(2)}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+            Fecha de inicio
+            <input type="date" value={assignForm.startDate} onChange={e => setAssignForm(p => ({ ...p, startDate: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+          </label>
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+          <button className="primary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignMembership}>
+            {assignLoading ? "Asignando…" : "Asignar"}
+          </button>
+          <button className="secondary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignAndCharge}>
+            {assignLoading ? "Creando…" : "Asignar y cobrar"}
+          </button>
+        </div>
+        {assignError && <p style={{ color: "#fecaca", fontSize: 13, marginTop: 8 }}>{assignError}</p>}
+      </>
+    )}
+  </div>
       )}
+      </div> 
+      )}          {/* cierra el if activeTab === "datos" */}
+          {/* Tab: Membresías */}
+          {activeTab === "membresias" && (
+            <div className="card">
+              <h2 style={{ margin: "0 0 16px" }}>Membresías</h2>
+              {memberships.length === 0 ? (
+                <p style={{ color: "#6b7280" }}>Sin membresías registradas.</p>
+              ) : (
+                <div className="table-wrapper" style={{ borderRadius: 10, border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <table className="table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr>
+                        <th style={thStyle}>Plan</th>
+                        <th style={thStyle}>Inicio</th>
+                        <th style={thStyle}>Fin</th>
+                        <th style={thStyle}>Estado</th>
+                        <th style={thStyle}>Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {memberships.map(m => (
+                        <tr key={m.id}>
+                          <td style={tdStyle}>{m.planName}</td>
+                          <td style={tdStyle}>{formatDate(m.startDate)}</td>
+                          <td style={tdStyle}>{formatDate(m.endDate)}</td>
+                          <td style={tdStyle}>
+                            <span style={{
+                              padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700,
+                              background: m.status === "active" ? "rgba(34,197,94,0.15)" : "rgba(148,163,184,0.1)",
+                              color: m.status === "active" ? "#86efac" : "#9ca3af",
+                              border: `1px solid ${m.status === "active" ? "rgba(34,197,94,0.25)" : "rgba(148,163,184,0.15)"}`,
+                            }}>
+                              {m.status === "active" ? "Activa" : "Vencida"}
+                            </span>
+                          </td>
+                          <td style={tdStyle}>
+                            <button
+                              className="secondary-btn"
+                              style={{ fontSize: 12, padding: "4px 10px" }}
+                              disabled={m.status === "expired" || m.hasPayment}
+                              onClick={() => {
+                                if (m.hasPayment || m.status === "expired") return;
+                                const params = new URLSearchParams();
+                                params.set("membershipId", String(m.id));
+                                if (m.priceCents) params.set("amountCents", String(m.priceCents));
+                                params.set("memberId", String(member.id));
+                                params.set("memberName", member.fullName || "");
+                                params.set("planName", m.planName || "");
+                                navigate(`/new-sale?${params.toString()}`);
+                              }}
+                            >
+                              {m.hasPayment ? "Pagado" : "Cobrar"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab: Pagos */}
+          {activeTab === "pagos" && (
+            <div className="card">
+              <h2 style={{ margin: "0 0 16px" }}>Pagos</h2>
+              {sales.length === 0 ? (
+                <p style={{ color: "#6b7280" }}>Sin pagos registrados.</p>
+              ) : (
+                <div className="table-wrapper" style={{ borderRadius: 10, border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <table className="table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr>
+                        <th style={thStyle}>Fecha</th>
+                        <th style={thStyle}>Plan</th>
+                        <th style={thStyle}>Método</th>
+                        <th style={thStyle}>Monto</th>
+                        <th style={thStyle}>Ticket</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sales.map(s => (
+                        <tr key={s.id}>
+                          <td style={tdStyle}>{formatDateTime(s.paidAt || s.createdAt)}</td>
+                          <td style={tdStyle}>{s.planName || "—"}</td>
+                          <td style={tdStyle}>{s.paymentMethod}</td>
+                          <td style={{ ...tdStyle, fontWeight: 700, color: "#86efac" }}>
+                            ${(s.amountCents / 100).toFixed(2)}
+                          </td>
+                          <td style={tdStyle}>
+                            <Link to={`/ticket-preview?saleId=${s.id}`} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "#e5e7eb", textDecoration: "none", whiteSpace: "nowrap" }}>
+                              Ver →
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab: Check-ins */}
+          {activeTab === "checkins" && (
+            <div className="card">
+              <h2 style={{ margin: "0 0 16px" }}>Check-ins</h2>
+              {checkins.length === 0 ? (
+                <p style={{ color: "#6b7280" }}>Sin check-ins registrados.</p>
+              ) : (
+                <div className="table-wrapper" style={{ borderRadius: 10, border: "1px solid rgba(255,255,255,0.06)" }}>
+                  <table className="table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead>
+                      <tr>
+                        <th style={thStyle}>Fecha / Hora</th>
+                        <th style={thStyle}>Tipo</th>
+                        <th style={thStyle}>Plan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {checkins.map(c => (
+                        <tr key={c.id}>
+                          <td style={tdStyle}>{formatDateTime(c.checkedAt)}</td>
+                          <td style={tdStyle}>
+                            <span style={{
+                              padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700,
+                              background: c.type === "entry" ? "rgba(34,197,94,0.15)" : "rgba(59,130,246,0.15)",
+                              color: c.type === "entry" ? "#86efac" : "#93c5fd",
+                              border: `1px solid ${c.type === "entry" ? "rgba(34,197,94,0.25)" : "rgba(59,130,246,0.25)"}`,
+                            }}>
+                              {c.type === "entry" ? "↑ Entrada" : "↓ Salida"}
+                            </span>
+                          </td>
+                          <td style={tdStyle}>{c.planName || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

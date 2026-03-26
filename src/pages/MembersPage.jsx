@@ -8,349 +8,304 @@ import { SkeletonTable } from "../components/SkeletonLoader";
 
 function formatDate(isoOrDate) {
   if (!isoOrDate) return "—";
-
-  // Si viene como YYYY-MM-DD (date), lo parseamos seguro sin shift de zona horaria
   if (typeof isoOrDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) {
     const [y, m, d] = isoOrDate.split("-").map(Number);
-    const dt = new Date(y, m - 1, d);
-    return dt.toLocaleDateString("es-MX", {
-      year: "2-digit",
-      month: "2-digit",
-      day: "2-digit",
-    });
+    return new Date(y, m - 1, d).toLocaleDateString("es-MX", { year: "2-digit", month: "2-digit", day: "2-digit" });
   }
-
   const dt = new Date(isoOrDate);
   if (Number.isNaN(dt.getTime())) return "—";
-
-  return dt.toLocaleDateString("es-MX", {
-    year: "2-digit",
-    month: "2-digit",
-    day: "2-digit",
-  });
+  return dt.toLocaleDateString("es-MX", { year: "2-digit", month: "2-digit", day: "2-digit" });
 }
 
-function genderLabel(g) {
-  switch (g) {
-    case "male":
-      return "Hombre";
-    case "female":
-      return "Mujer";
-    case "non_binary":
-      return "No binario";
-    case "prefer_not_to_say":
-      return "Prefiero no decir";
-    default:
-      return "—";
+function getInitials(name) {
+  if (!name) return "?";
+  return name.trim().split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
+}
+
+function StatusBadge({ m }) {
+  if (m.memberStatus !== "active") {
+    return (
+      <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: "rgba(239,68,68,0.15)", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.25)" }}>
+        Bloqueado
+      </span>
+    );
   }
+  if (m.accessStatus === "active") {
+    return (
+      <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: "rgba(34,197,94,0.15)", color: "#86efac", border: "1px solid rgba(34,197,94,0.25)" }}>
+        Activo
+      </span>
+    );
+  }
+  return (
+    <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: "rgba(148,163,184,0.1)", color: "#9ca3af", border: "1px solid rgba(148,163,184,0.2)" }}>
+      Sin membresía
+    </span>
+  );
+}
+
+function MemberModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({ fullName: "", email: "", phone: "", birthDate: "", gender: "" });
+  const [saving, setSaving] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    if (name === "phone") {
+      setForm(f => ({ ...f, phone: value.replace(/\D/g, "").slice(0, 10) }));
+      return;
+    }
+    if (name === "fullName") {
+      setForm(f => ({ ...f, fullName: value.replace(/\s+/g, " ").replace(/^\s/, "").slice(0, 80) }));
+      return;
+    }
+    setForm(f => ({ ...f, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.fullName.trim()) return;
+    const toastId = toast.loading("Creando miembro...");
+    try {
+      setSaving(true);
+      const res = await api.post("/members", {
+        fullName: form.fullName,
+        email: form.email || null,
+        phone: form.phone || null,
+        birthDate: form.birthDate || null,
+        gender: form.gender || null,
+      });
+      toast.success("¡Miembro creado!", { id: toastId });
+      onCreated(res.data);
+      onClose();
+    } catch (err) {
+      const msg = err?.response?.data?.error === "members_limit_reached"
+        ? "Alcanzaste el límite de miembros de tu plan."
+        : "No se pudo crear el miembro.";
+      toast.error(msg, { id: toastId });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      style={{
+        position: "fixed", inset: 0, zIndex: 200,
+        background: "rgba(0,0,0,0.7)",
+        display: "grid", placeItems: "center", padding: 16,
+        backdropFilter: "blur(4px)",
+      }}
+    >
+      <div style={{
+        width: "min(540px, 95vw)", background: "#0b1120",
+        borderRadius: 20, padding: 28,
+        border: "1px solid rgba(148,163,184,0.18)",
+        boxShadow: "0 24px 64px rgba(0,0,0,0.6)",
+      }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Nuevo miembro</h2>
+            <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6b7280" }}>Completa los datos básicos</p>
+          </div>
+          <button onClick={onClose} style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, color: "#9ca3af", cursor: "pointer", padding: "6px 10px", fontSize: 16 }}>✕</button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+            Nombre completo *
+            <input name="fullName" value={form.fullName} onChange={handleChange} placeholder="Juan Pérez" required minLength={2} maxLength={80} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+          </label>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+              Email
+              <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="juan@email.com" style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+              Teléfono (10 dígitos)
+              <input name="phone" type="tel" inputMode="numeric" value={form.phone} onChange={handleChange} placeholder="7221234567" maxLength={10} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+            </label>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+              Fecha de nacimiento
+              <input name="birthDate" type="date" value={form.birthDate} onChange={handleChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+              Género
+              <select name="gender" value={form.gender} onChange={handleChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+                <option value="">—</option>
+                <option value="male">Hombre</option>
+                <option value="female">Mujer</option>
+                <option value="non_binary">No binario</option>
+                <option value="prefer_not_to_say">Prefiero no decir</option>
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+            <button type="submit" className="primary-btn" disabled={saving || !form.fullName.trim()} style={{ flex: 1 }}>
+              {saving ? "Creando..." : "Crear miembro"}
+            </button>
+            <button type="button" className="secondary-btn" onClick={onClose}>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }
 
 function MembersPage() {
   const { user } = useAuth();
-  const gymId = user?.gymId; // solo para esperar a que esté listo
+  const gymId = user?.gymId;
 
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const [form, setForm] = useState({
-    fullName: "",
-    email: "",
-    phone: "",
-    birthDate: "", // YYYY-MM-DD
-    gender: "", // male|female|non_binary|prefer_not_to_say
-  });
-
-  const [saving, setSaving] = useState(false);
-
   const [search, setSearch] = useState("");
-  const [copied, setCopied] = useState(null);
+  const [showModal, setShowModal] = useState(false);
 
   const fetchMembers = async () => {
     if (!gymId) return;
     try {
       setLoading(true);
       setError("");
-      // ✅ Ya NO mandamos gymId por query: el backend usa el gymId del token
-      const res = await api.get(`/members`);
+      const res = await api.get("/members");
       setMembers(res.data);
     } catch (err) {
-      console.error(err);
       setError("No se pudieron cargar los miembros.");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchMembers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gymId]);
+  useEffect(() => { fetchMembers(); }, [gymId]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-
-    // 🔢 Teléfono: sólo dígitos y límite de longitud
-    if (name === "phone") {
-      const digits = value.replace(/\D/g, "").slice(0, 15);
-      setForm((f) => ({ ...f, phone: digits }));
-      return;
-    }
-
-    // 🧑‍🦱 Nombre completo: recortar espacios y limitar longitud
-    if (name === "fullName") {
-      const clean = value.replace(/\s+/g, " ").replace(/^\s/, "");
-      setForm((f) => ({ ...f, fullName: clean.slice(0, 80) }));
-      return;
-    }
-
-    // 📧 Email: limitar longitud
-    if (name === "email") {
-      setForm((f) => ({ ...f, email: value.slice(0, 80) }));
-      return;
-    }
-
-    // 🗓️ birthDate viene como "YYYY-MM-DD" directo (date input)
-    // 🧬 gender viene del select
-    setForm((f) => ({ ...f, [name]: value }));
+  const handleCreated = (newMember) => {
+    setMembers(prev => [newMember, ...prev]);
   };
-
-  const handleSubmit = async (e) => {
-  e.preventDefault();
-  if (!form.fullName.trim()) return;
-
-  const toastId = toast.loading("Creando miembro...");
-
-  try {
-    setSaving(true);
-    setError("");
-
-    const res = await api.post("/members", {
-      fullName: form.fullName,
-      email: form.email || null,
-      phone: form.phone || null,
-      birthDate: form.birthDate || null,
-      gender: form.gender || null,
-    });
-
-    setMembers((prev) => [res.data, ...prev]);
-    setForm({ fullName: "", email: "", phone: "", birthDate: "", gender: "" });
-    toast.success("¡Miembro creado correctamente!", { id: toastId });
-  } catch (err) {
-    console.error(err);
-    const msg = err?.response?.data?.error === "members_limit_reached"
-      ? "Alcanzaste el límite de miembros de tu plan."
-      : "No se pudo crear el miembro.";
-    toast.error(msg, { id: toastId });
-    setError(msg);
-  } finally {
-    setSaving(false);
-  }
-};
 
   const filteredMembers = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return members;
-
-    return members.filter((m) => {
-      const text =
-        (m.fullName || "") +
-        " " +
-        (m.email || "") +
-        " " +
-        (m.phone || "") +
-        " " +
-        (m.qrToken || "");
-      return text.toLowerCase().includes(term);
-    });
+    return members.filter(m =>
+      ((m.fullName || "") + " " + (m.email || "") + " " + (m.phone || "")).toLowerCase().includes(term)
+    );
   }, [members, search]);
+
+  const activeCount = members.filter(m => m.accessStatus === "active").length;
 
   return (
     <div className="page-wrap">
-      <header className="page-header">
-        <h1 className="page-title">Miembros</h1>
-        <p className="page-subtitle">Gestiona las personas registradas.</p>
-      </header>
+      {showModal && <MemberModal onClose={() => setShowModal(false)} onCreated={handleCreated} />}
+
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h1 className="page-title" style={{ textAlign: "left", margin: 0 }}>Miembros</h1>
+          <p className="page-subtitle" style={{ textAlign: "left", marginTop: 4 }}>
+            {members.length} registrados · {activeCount} con membresía activa
+          </p>
+        </div>
+        <button className="primary-btn" onClick={() => setShowModal(true)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px" }}>
+          <span style={{ fontSize: 18, lineHeight: 1 }}>+</span> Nuevo miembro
+        </button>
+      </div>
 
       {error && <p className="error-text">{error}</p>}
 
-      {/* Formulario nuevo miembro */}
-      <section className="card">
-        <h2>Nuevo miembro</h2>
-
-        <form className="form-grid" onSubmit={handleSubmit}>
-          <label>
-            Nombre completo
+      {/* Tabla */}
+      <div className="card">
+        {/* Buscador */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
+          <h2 style={{ margin: 0 }}>Todos los miembros</h2>
+          <div style={{ position: "relative", maxWidth: 280, width: "100%" }}>
+            <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#6b7280", fontSize: 14 }}>🔍</span>
             <input
-              name="fullName"
-              value={form.fullName}
-              onChange={handleChange}
-              placeholder="Juan Pérez"
-              required
-              minLength={2}
-              maxLength={80}
+              type="text"
+              placeholder="Buscar por nombre, email o teléfono..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              style={{ width: "100%", paddingLeft: 36, boxSizing: "border-box" }}
             />
-          </label>
-
-          <label>
-            Email
-            <input
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={handleChange}
-              placeholder="juan@test.com"
-              maxLength={80}
-            />
-          </label>
-
-          <label>
-            Teléfono
-            <input
-              name="phone"
-              type="tel"
-              inputMode="numeric"
-              pattern="\d{7,15}"
-              value={form.phone}
-              onChange={handleChange}
-              placeholder="7221234567"
-              maxLength={15}
-            />
-          </label>
-
-          <label>
-            Fecha de nacimiento
-            <input
-              name="birthDate"
-              type="date"
-              value={form.birthDate}
-              onChange={handleChange}
-            />
-          </label>
-
-          <label>
-            Género
-            <select name="gender" value={form.gender} onChange={handleChange}>
-              <option value="">—</option>
-              <option value="male">Hombre</option>
-              <option value="female">Mujer</option>
-              <option value="non_binary">No binario</option>
-              <option value="prefer_not_to_say">Prefiero no decir</option>
-            </select>
-          </label>
-
-          <button
-            type="submit"
-            className="primary-btn"
-            disabled={
-              saving ||
-              !form.fullName.trim() ||
-              (form.email && !form.email.includes("@"))
-            }
-          >
-            {saving ? "Guardando..." : "Crear miembro"}
-          </button>
-        </form>
-      </section>
-
-      {/* Lista de miembros */}
-      <section className="card">
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            gap: 16,
-            alignItems: "center",
-          }}
-        >
-          <h2>Miembros registrados</h2>
-
-          <input
-            type="text"
-            placeholder="Buscar por nombre, email, teléfono o token…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              maxWidth: 320,
-              padding: "6px 10px",
-              borderRadius: 6,
-              border: "1px solid #4b5563",
-              background: "#020617",
-              color: "#e5e7eb",
-            }}
-          />
+          </div>
         </div>
 
-          {loading ? (
-      <SkeletonTable rows={6} cols={5} />
-    ) : filteredMembers.length === 0 ? (
-          <p style={{ marginTop: 12 }}>No hay miembros que coincidan.</p>
+        {loading ? (
+          <SkeletonTable rows={6} cols={5} />
+        ) : filteredMembers.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "40px 0", color: "#6b7280" }}>
+            <div style={{ fontSize: 40, marginBottom: 12 }}>👥</div>
+            <p style={{ margin: 0, fontWeight: 600, color: "#9ca3af" }}>
+              {search ? "No hay miembros que coincidan" : "Aún no hay miembros"}
+            </p>
+            {!search && (
+              <button className="primary-btn" onClick={() => setShowModal(true)} style={{ marginTop: 16 }}>
+                + Agregar primer miembro
+              </button>
+            )}
+          </div>
         ) : (
-          <div className="table-wrapper" style={{ marginTop: 12 }}>
-            <table className="table" style={{ marginTop: 12 }}>
+          <div className="table-wrapper">
+            <table className="table">
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Nombre</th>
-                  <th>Email</th>
+                  <th>Miembro</th>
                   <th>Teléfono</th>
-                  <th>Nacimiento</th>
                   <th>Edad</th>
-                  <th>Género</th>
-                  <th>QR Token</th>
+                  <th>Membresía</th>
                   <th>Estado</th>
-                  <th>Creado</th>
+                  <th>Registro</th>
+                  <th style={{ width: 40 }}>QR</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
-
               <tbody>
                 {filteredMembers.map((m, index) => (
                   <tr key={m.id}>
-                    <td>{index + 1}</td>
-                    <td>{m.fullName}</td>
-                    <td>{m.email || "—"}</td>
-                    <td>{m.phone || "—"}</td>
-                    <td>{m.birthDate ? formatDate(m.birthDate) : "—"}</td>
-                    <td>{Number.isFinite(m.age) ? m.age : "—"}</td>
-                    <td>{genderLabel(m.gender)}</td>
-                    <td style={{ fontFamily: "monospace", fontSize: 12 }}>
-                      {m.qrToken}
+                    <td style={{ color: "#6b7280", fontSize: 12 }}>{index + 1}</td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        {m.photoUrl ? (
+                          <img src={m.photoUrl} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1px solid rgba(255,255,255,0.1)" }} />
+                        ) : (
+                          <div style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.25)", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#86efac", flexShrink: 0 }}>
+                            {getInitials(m.fullName)}
+                          </div>
+                        )}
+                        <span style={{ fontWeight: 600 }}>{m.fullName}</span>
+                      </div>
+                    </td>
+                    <td style={{ color: "#9ca3af" }}>{m.phone || "—"}</td>
+                    <td style={{ color: "#9ca3af" }}>{Number.isFinite(m.age) ? `${m.age} años` : "—"}</td>
+                    <td style={{ fontSize: 12, color: m.membershipEndDate ? "#86efac" : "#6b7280" }}>
+                      {m.membershipEndDate ? `Vence ${formatDate(m.membershipEndDate)}` : "Sin membresía"}
+                    </td>
+                    <td><StatusBadge m={m} /></td>
+                    <td style={{ color: "#6b7280", fontSize: 12 }}>{formatDate(m.createdAt)}</td>
+                    <td>
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(m.qrToken);
-                          setCopied(m.id);
-                          setTimeout(() => setCopied(null), 1500);
+                          toast.success("QR copiado");
                         }}
+                        title={m.qrToken}
                         style={{
-                          marginLeft: 8,
-                          padding: "2px 6px",
-                          fontSize: 11,
-                          borderRadius: 4,
-                          border: "1px solid #3b82f6",
-                          background: "#1e293b",
-                          color: copied === m.id ? "#4ade80" : "#93c5fd",
-                          cursor: "pointer",
+                          padding: "4px 8px", borderRadius: 6, fontSize: 11,
+                          background: "rgba(59,130,246,0.1)",
+                          border: "1px solid rgba(59,130,246,0.25)",
+                          color: "#93c5fd", cursor: "pointer", whiteSpace: "nowrap"
                         }}
                       >
-                        {copied === m.id ? "✓ Copiado" : "Copiar"}
+                        📋 QR
                       </button>
                     </td>
                     <td>
-                      {m.memberStatus !== "active"
-                        ? "Bloqueado"
-                        : m.accessStatus === "active"
-                          ? "Activo"
-                          : "Sin membresía"}
-                    </td>
-                    <td>{formatDate(m.createdAt)}</td>
-                    <td>
-                      <Link
-                        to={`/members/${m.id}`}
-                        className="secondary-btn"
-                        style={{ padding: "4px 10px", fontSize: 13 }}
-                      >
-                        Ver historial
+                      <Link to={`/members/${m.id}`} style={{ padding: "5px 12px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "#e5e7eb", fontSize: 12, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
+                        Ver detalle →
                       </Link>
                     </td>
                   </tr>
@@ -359,7 +314,7 @@ function MembersPage() {
             </table>
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
 }

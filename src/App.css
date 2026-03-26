@@ -1247,7 +1247,7 @@ input:focus {
 }
 
 .table-wrapper .table {
-  width: max-content;   /* <- para que la tabla crezca por contenido */
+  width: 100%;
   min-width: 720px;
 }
 
@@ -1256,3 +1256,66 @@ input:focus {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+
+/* ===== HAMBURGER BUTTON — solo móvil ===== */
+@media (max-width: 768px) {
+  .hamburger-btn {
+    display: flex !important;
+  }
+
+  /* Ocultar sidebar desktop en móvil */
+  .sidebar {
+    display: none !important;
+  }
+
+  /* Layout de 1 columna en móvil */
+  .app-layout {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* MemberDetail — 1 columna en móvil */
+  .member-detail-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* User chip simplificado en móvil */
+  .user-chip .user-info {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .member-detail-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Tablas scrolleables en móvil */
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Modal cabe en móvil */
+  .page-wrap {
+    padding: 12px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Gráficas más pequeñas en móvil */
+  .recharts-responsive-container {
+    min-height: 180px !important;
+  }
+
+  /* Cards de gráficas sin padding excesivo */
+  .card {
+    padding: 12px 14px !important;
+  }
+
+  /* Texto de ejes más pequeño */
+  .recharts-cartesian-axis-tick-value {
+    font-size: 10px !important;
+  }
+}
+
