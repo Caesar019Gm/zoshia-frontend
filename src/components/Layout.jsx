@@ -5,6 +5,7 @@ import { useHardwareQrKeyboard } from "../hooks/useHardwareQrKeyboard";
 import { postCheckin } from "../services/checkinService";
 import zoshiaLogo from "../assets/zoshia-logo.png";
 import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
+import WhatsAppButton from "./WhatsAppButton";
 
 
 const ownerMenu = [
@@ -15,6 +16,7 @@ const ownerMenu = [
   { path: "/scan-checkin", label: "Escanear QR" },
   { path: "/reports", label: "Reportes" },
   { path: "/staff", label: "Staff" },
+  { path: "/staff-attendance", label: "Asistencia Staff" },
   { path: "/my-gym", label: "Mi Negocio" },
 ];
 
@@ -22,6 +24,7 @@ const staffMenu = [
   { path: "/members", label: "Miembros" },
   { path: "/scan-checkin", label: "Escanear QR" },
   { path: "/checkins", label: "Check-ins" },
+  { path: "/my-qr", label: "Mi QR" },
 ];
 
 function Layout() {
@@ -306,6 +309,7 @@ function Layout() {
 </section>
 
       </main>
+      <WhatsAppButton />
     </div>
   );
 }

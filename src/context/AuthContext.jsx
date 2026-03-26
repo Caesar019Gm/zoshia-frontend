@@ -10,39 +10,41 @@ export function AuthProvider({ children }) {
 
   // Cargar sesión desde localStorage al arrancar
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    const rawUser = localStorage.getItem("user");
-    if (token && rawUser) {
-      try {
-        setUser(JSON.parse(rawUser));
-      } catch {
-        setUser(null);
-      }
+  const token = localStorage.getItem("token");
+  const rawUser = localStorage.getItem("user");
+  if (token && rawUser) {
+    try { setUser(JSON.parse(rawUser)); } catch { setUser(null); }
+  }
+  setLoadingInitial(false);
+}, []);
+
+// login — guarda refreshToken también
+const login = async (email, password) => {
+  const res = await client.post("/auth/login", { email, password });
+  const { token, refreshToken, user } = res.data;
+
+  localStorage.setItem("token", token);
+  localStorage.setItem("refreshToken", refreshToken); // ← nuevo
+  localStorage.setItem("user", JSON.stringify(user));
+
+  setUser(user);
+  return user;
+};
+
+  // logout — limpia todo y avisa al backend
+const logout = async () => {
+  try {
+    const refreshToken = localStorage.getItem("refreshToken");
+    if (refreshToken) {
+      await client.post("/auth/logout", { refreshToken }).catch(() => {});
     }
-    setLoadingInitial(false);
-  }, []);
-
-  // 👉 ESTA función es la que llama tu LoginPage
-  const login = async (email, password) => {
-    const res = await client.post("/auth/login", { email, password });
-
-    const { token, user } = res.data; // el backend debe devolver esto
-
-    // Guardar en localStorage
-    localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
-
-    setUser(user);
-
-    // opcional: devolver user por si quieres usarlo
-    return user;
-  };
-
-  const logout = () => {
+  } finally {
     localStorage.removeItem("token");
+    localStorage.removeItem("refreshToken"); // ← nuevo
     localStorage.removeItem("user");
     setUser(null);
-  };
+  }
+};
 
   const value = {
     user,

@@ -1,6 +1,6 @@
 // src/pages/LandingPage.jsx
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import logo from "../assets/zoshia-logo.png";
 
 const PLANS = [
@@ -425,6 +425,14 @@ export default function LandingPage() {
           <span style={{ fontWeight: 700, color: "#e5e7eb" }}>Zoshia Tech</span>
         </div>
         <p style={{ margin: 0 }}>© 2026 Zoshia Tech. Todos los derechos reservados.</p>
+        <div style={{ marginTop: 8, display: "flex", gap: 16, justifyContent: "center" }}>
+        <Link to="/terms" style={{ color: "#6b7280", fontSize: 12, textDecoration: "none" }}>
+          Términos de servicio
+        </Link>
+        <Link to="/privacy" style={{ color: "#6b7280", fontSize: 12, textDecoration: "none" }}>
+          Política de privacidad
+        </Link>
+      </div>
       </footer>
 
     </div>

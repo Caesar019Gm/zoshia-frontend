@@ -7,6 +7,7 @@ import { QRCodeCanvas } from "qrcode.react";
 import toast from 'react-hot-toast';
 import CloudinaryUpload from "../components/CloudinaryUpload";
 
+
 /* ========= helpers ========= */
 
 function formatDate(iso) {
@@ -106,6 +107,7 @@ export default function MemberDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [gymPlan, setGymPlan] = useState(null);
 
   const gymId = user?.gymId;
   const memberId = Number(id || 0);
@@ -219,6 +221,12 @@ const trStyle = {};
     }
     loadPlans();
   }, [gymId]);
+
+  useEffect(() => {
+  apiClient.get("/billing/status")
+    .then(res => setGymPlan(res.data?.plan || null))
+    .catch(() => setGymPlan(null));
+}, []);
 
   // Si plan seleccionado deja de estar activo, lo limpiamos
   useEffect(() => {
@@ -547,34 +555,77 @@ const handleAssignAndCharge = async () => {
           </div>
 
          {/* === Foto del miembro === */}
-          <div className="card" style={{ marginTop: 24 }}>
-            <h2>Foto del miembro</h2>
-            <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 4 }}>
-              Haz click en el círculo para subir o cambiar la foto. Máximo 5MB.
-            </p>
+<div className="card" style={{ marginTop: 24 }}>
+  <h2>Foto del miembro</h2>
+  <p style={{ fontSize: 13, color: "#9ca3af", marginTop: 4 }}>
+    Haz click en el círculo para subir o cambiar la foto. Máximo 5MB.
+  </p>
 
-            <div style={{ marginTop: 12, display: "flex", gap: 20, alignItems: "center" }}>
-              <CloudinaryUpload
-                currentPhotoUrl={member.photoUrl}
-                onUpload={handlePhotoUpload}
-              />
+  <div style={{ marginTop: 12, display: "flex", gap: 20, alignItems: "center" }}>
 
-              <div>
-                {member.photoUrl ? (
-                  <div style={{ fontSize: 13, color: "#86efac" }}>
-                    ✅ Foto cargada
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 13, color: "#9ca3af" }}>
-                    Sin foto aún — haz click en el círculo para subir una.
-                  </div>
-                )}
-                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                  La foto aparece al escanear el QR en recepción (Plan Premium).
-                </div>
-              </div>
-            </div>
+    {gymPlan === "premium" ? (
+      // ✅ Premium — uploader normal
+      <CloudinaryUpload
+        currentPhotoUrl={member.photoUrl}
+        onUpload={handlePhotoUpload}
+      />
+    ) : (
+      // 🔒 No Premium — círculo deshabilitado con tooltip
+      <div
+        title="Requiere Plan Premium"
+        style={{
+          width: 120, height: 120, borderRadius: "50%",
+          border: "2px dashed rgba(148,163,184,0.2)",
+          display: "grid", placeItems: "center",
+          background: "rgba(15,23,42,0.55)",
+          cursor: "not-allowed", position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        {member.photoUrl ? (
+          <img src={member.photoUrl} alt="Foto"
+            style={{ width: "100%", height: "100%", objectFit: "cover", opacity: 0.4 }} />
+        ) : (
+          <div style={{ textAlign: "center", color: "#6b7280", fontSize: 12 }}>
+            <div style={{ fontSize: 24 }}>🔒</div>
+            <div style={{ marginTop: 4 }}>Premium</div>
           </div>
+        )}
+      </div>
+    )}
+
+        <div>
+          {gymPlan === "premium" ? (
+            member.photoUrl ? (
+              <div style={{ fontSize: 13, color: "#86efac" }}>✅ Foto cargada</div>
+            ) : (
+              <div style={{ fontSize: 13, color: "#9ca3af" }}>
+                Sin foto aún — haz click en el círculo para subir una.
+              </div>
+            )
+          ) : (
+            <div>
+              <div style={{ fontSize: 13, color: "#fde68a", fontWeight: 700 }}>
+                🔒 Requiere Plan Premium
+              </div>
+              <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 4 }}>
+                Actualiza tu plan para subir fotos de miembros.
+              </div>
+              <a href="/billing" style={{
+                display: "inline-block", marginTop: 8,
+                fontSize: 12, color: "#22c55e",
+                textDecoration: "none", fontWeight: 600,
+              }}>
+                Ver planes →
+              </a>
+            </div>
+          )}
+          <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
+            La foto aparece al escanear el QR en recepción (Plan Premium).
+          </div>
+        </div>
+      </div>
+    </div>
 
           {/* === QR del miembro === */}
           {member.qrToken && (

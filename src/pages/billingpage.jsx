@@ -13,10 +13,11 @@ function formatDate(iso) {
   });
 }
 
+// ✅ DESPUÉS (correcto)
 const PLANS = [
   { key: "basic", label: "Básico", price: 249, tagline: "Ideal para empezar" },
-  { key: "pro", label: "Pro", price: 399, tagline: "Exporta Excel + features pro" },
-  { key: "premium", label: "Premium", price: 649, tagline: "Sin límites + todo" },
+  { key: "pro", label: "Pro", price: 499, tagline: "Exporta Excel + features pro" },
+  { key: "premium", label: "Premium", price: 699, tagline: "Sin límites + todo" },
 ];
 
 export default function BillingPage() {

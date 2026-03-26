@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
 /* ===== Reset simple ===== */
 *,
 *::before,
@@ -7,10 +8,10 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   background: #050816;
   color: #f9fafb;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* ===== Layout general ===== */
@@ -216,10 +217,34 @@ body {
   box-shadow: 0 18px 45px rgba(15, 23, 42, 0.8);
 }
 
-.card-label {
-  font-size: 13px;
-  color: #9ca3af;
-  margin-bottom: 8px;
+.card {
+  background: linear-gradient(135deg, rgba(15,23,42,0.9) 0%, rgba(2,6,23,0.95) 100%);
+  border-radius: 20px;
+  padding: 20px 22px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow: 
+    0 0 0 1px rgba(148,163,184,0.04) inset,
+    0 20px 50px rgba(0,0,0,0.5),
+    0 1px 0 rgba(255,255,255,0.04) inset;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card:hover {
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow:
+    0 0 0 1px rgba(148,163,184,0.06) inset,
+    0 24px 60px rgba(0,0,0,0.55),
+    0 1px 0 rgba(255,255,255,0.05) inset;
+}
+
+.card h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e5e7eb;
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(148,163,184,0.1);
+  letter-spacing: -0.01em;
 }
 
 .card-value {
@@ -245,7 +270,6 @@ body {
   color: #9ca3af;
 }
 
-/* Tabla simple (para cuando hagamos members/plans/checkins) */
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -253,18 +277,39 @@ body {
   font-size: 13px;
 }
 
-.table thead {
-  background: rgba(15, 23, 42, 0.9);
+.table thead tr {
+  border-bottom: 1px solid rgba(148,163,184,0.12);
 }
 
-.table th,
-.table td {
-  padding: 8px 17px;
+.table th {
+  padding: 10px 14px;
   text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(148,163,184,0.7);
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 11px 14px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(148,163,184,0.06);
+  color: #d1d5db;
+}
+
+.table tbody tr {
+  transition: background 0.12s ease;
+}
+
+.table tbody tr:hover {
+  background: rgba(148,163,184,0.05);
 }
 
 .table tr:nth-child(even) {
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(15,23,42,0.3);
 }
 
 /* === RESPONSIVE LAYOUT GENERAL === */
@@ -1014,14 +1059,33 @@ font-size: 12px;
 input,
 select,
 textarea {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(15,23,42,0.6);
   color: #e5e7eb;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border: 1px solid rgba(148,163,184,0.12);
+  border-radius: 10px;
+  padding: 10px 14px;
   font-size: 14px;
+  font-family: inherit;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: rgba(34,197,94,0.5);
+  box-shadow: 0 0 0 3px rgba(34,197,94,0.08), 0 1px 3px rgba(0,0,0,0.3);
+  background: rgba(15,23,42,0.8);
+}
+
+label {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(148,163,184,0.85);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  gap: 6px;
 }
 
 /* Placeholder */
@@ -1084,25 +1148,29 @@ button:not(.primary-btn):not(.secondary-btn):not(.ghost-btn):active {
 
 /* Primario (verde premium) */
 .primary-btn {
-  background: linear-gradient(180deg, rgba(16,185,129,0.95), rgba(5,150,105,0.95));
-  color: #06281c;
-  border: 1px solid rgba(16,185,129,0.55);
-  padding: 10px 14px;
-  border-radius: 12px;
-  font-weight: 800;
+  background: linear-gradient(180deg, #10b981, #059669);
+  color: #fff;
+  border: 1px solid rgba(16,185,129,0.4);
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
   cursor: pointer;
-  box-shadow: 0 10px 24px rgba(16,185,129,0.14);
-  transition: transform .08s ease, filter .12s ease, box-shadow .12s ease;
+  box-shadow: 0 4px 14px rgba(16,185,129,0.2), 0 1px 0 rgba(255,255,255,0.1) inset;
+  transition: transform .1s ease, filter .1s ease, box-shadow .1s ease;
+  letter-spacing: -0.01em;
 }
 .primary-btn:hover {
-  filter: brightness(1.04);
-  box-shadow: 0 12px 28px rgba(16,185,129,0.18);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 20px rgba(16,185,129,0.28);
+  transform: translateY(-1px);
 }
-.primary-btn:active { transform: translateY(1px); }
+.primary-btn:active { transform: translateY(0); }
 .primary-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
   box-shadow: none;
+  transform: none;
 }
 
 /* Secundario (dark premium) */
@@ -1135,14 +1203,23 @@ button:not(.primary-btn):not(.secondary-btn):not(.ghost-btn):active {
   border-radius: 12px;
 }
 .page-title {
+  margin: 0 0 4px;
+  font-size: 28px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  text-align: center;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, #f9fafb 30%, rgba(249,250,251,0.7));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
-.page-subtitle,
-.card p,
-.helper-text {
-  color: rgba(229, 231, 235, 0.75);
-  font-weight: 400;
+
+.page-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(156,163,175,0.85);
+  text-align: center;
+  letter-spacing: 0.01em;
 }
 
 input:focus {

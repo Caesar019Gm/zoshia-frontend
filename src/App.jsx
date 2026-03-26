@@ -17,6 +17,10 @@ import GymSettingsPage from "./pages/GymSettingsPage";
 import BillingSuccessPage from "./pages/BillingSuccessPage";
 import LandingPage from "./pages/LandingPage";
 import RegisterPage from "./pages/RegisterPage";
+import TermsPage from "./pages/TermsPage";
+import PrivacyPage from "./pages/PrivacyPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 
 // Admin
 import AdminLoginPage from "./pages/admin/AdminLoginPage";
@@ -24,6 +28,8 @@ import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminGymsPage from "./pages/admin/AdminGymsPage";
 import AdminLayout from "./components/admin/AdminLayout";
 import AdminRoute from "./components/admin/AdminRoute";
+import StaffQRPage from "./pages/StaffQRPage";
+import StaffAttendancePage from "./pages/StaffAttendancePage";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import Layout from "./components/Layout";
@@ -36,6 +42,10 @@ function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* Login admin */}
       <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -60,6 +70,7 @@ function App() {
           </ProtectedRoute>
         }
       >
+        <Route path="/staff-attendance" element={<StaffAttendancePage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/plans" element={<PlansPage />} />
         <Route path="/reports" element={<ReportsPage />} />
@@ -76,6 +87,7 @@ function App() {
           </ProtectedRoute>
         }
       >
+        <Route path="/my-qr" element={<StaffQRPage />} />
         <Route path="/members" element={<MembersPage />} />
         <Route path="/members/:id" element={<MemberDetailPage />} />
         <Route path="/checkins" element={<CheckinsPage />} />

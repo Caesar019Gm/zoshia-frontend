@@ -3,6 +3,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import adminClient from "../../api/adminClient";
 import toast from 'react-hot-toast';
 
+
 function formatDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -23,6 +24,7 @@ export default function AdminGymsPage() {
   const [gyms, setGyms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  
 
   // Estado del modal de activación
   const [modal, setModal] = useState(null); // { gym }
@@ -39,6 +41,7 @@ export default function AdminGymsPage() {
   // Estado del modal de nuevo gym
   const [newGymModal, setNewGymModal] = useState(false);
   const [newGymForm, setNewGymForm] = useState({
+    
     gymName: "",
     ownerName: "",
     ownerEmail: "",
@@ -49,6 +52,19 @@ export default function AdminGymsPage() {
   const [creatingGym, setCreatingGym] = useState(false);
   const [newGymError, setNewGymError] = useState("");
   const [newGymSuccess, setNewGymSuccess] = useState(null);
+  const pendingGyms = gyms.filter(g => !g.approved);
+  const approvedGyms = gyms.filter(g => g.approved);
+
+  const handleApprove = async (gym) => {
+  const toastId = toast.loading(`Aprobando ${gym.name}...`);
+  try {
+    await adminClient.post(`/admin/gyms/${gym.id}/approve`);
+    toast.success(`¡${gym.name} aprobado! Email de bienvenida enviado.`, { id: toastId });
+    await loadGyms();
+  } catch (err) {
+    toast.error("No se pudo aprobar el gym.", { id: toastId });
+  }
+};
 
   const loadGyms = useCallback(async () => {
     try {
@@ -207,6 +223,49 @@ const handleActivate = async (e) => {
 
       {error && <p style={{ color: "#fecaca", marginTop: 12 }}>{error}</p>}
 
+      
+
+      
+
+      
+       {!loading && pendingGyms.length > 0 && (
+  <div className="card" style={{
+    marginTop: 24,
+    border: "1px solid rgba(245,158,11,0.35)",
+    background: "rgba(245,158,11,0.06)",
+  }}>
+    <h2 style={{ color: "#fde68a", marginTop: 0 }}>
+      ⏳ Pendientes de aprobación ({pendingGyms.length})
+    </h2>
+    {pendingGyms.map((g) => (
+      <div key={g.id} style={{
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+        padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.06)",
+        flexWrap: "wrap", gap: 12,
+      }}>
+        <div>
+          <div style={{ fontWeight: 700, color: "#e5e7eb" }}>{g.name}</div>
+          <div style={{ fontSize: 13, color: "#9ca3af" }}>{g.owner_email || "—"}</div>
+        </div>
+        
+        <div style={{ display: "flex", gap: 8 }}>
+          <a
+          
+            href={`https://wa.me/527111128053?text=${encodeURIComponent(`Hola, vi que te registraste en Zoshia Tech para "${g.name}". ¿Tienes 5 minutos?`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ padding: "8px 14px", borderRadius: 12, background: "#25d366", color: "white", fontWeight: 700, fontSize: 13, textDecoration: "none" }}
+          >
+            📲 WA
+          </a>
+          <button className="primary-btn" style={{ padding: "8px 14px", fontSize: 13 }} onClick={() => handleApprove(g)}>
+            ✅ Aprobar
+          </button>
+        </div>
+      </div>
+    ))}
+  </div>
+)}
       {/* Tabla de gyms */}
       <div className="card" style={{ marginTop: 24 }}>
         {loading ? (

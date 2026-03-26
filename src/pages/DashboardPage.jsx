@@ -4,6 +4,8 @@ import apiClient from "../api/client";
 import BillingBanner from "../components/BillingBanner";
 import DashboardCharts from "../components/DashboardCharts";
 import { SkeletonCards, SkeletonCharts, SkeletonCard } from "../components/SkeletonLoader";
+import AppNotifications from "../components/AppNotifications";
+import OnboardingTour from "../components/OnboardingTour";
 
 function DashboardPage() {
   const [summary, setSummary] = useState(null);
@@ -38,6 +40,7 @@ function DashboardPage() {
       )}
 
       {!loading && error && <p>{error}</p>}
+      {!loading && <AppNotifications />}
 
     {/* ← AGREGA ESTO AQUÍ */}
     {loading && (
@@ -103,6 +106,7 @@ function DashboardPage() {
 
           {/* Gráficas */}
           <DashboardCharts />
+          <OnboardingTour />
         </>
       )}
     </div>
