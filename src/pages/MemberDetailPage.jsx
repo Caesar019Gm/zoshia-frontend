@@ -152,6 +152,14 @@ export default function MemberDetailPage() {
       .then(res => setGymPlan(res.data?.plan || null))
       .catch(() => setGymPlan(null));
   }, []);
+  
+  useEffect(() => {
+  if (activeMembership?.endDate) {
+    const next = new Date(new Date(activeMembership.endDate).getTime() + 86400000)
+      .toISOString().split('T')[0];
+    setAssignForm(p => ({ ...p, startDate: next }));
+  }
+}, [activeMembership?.endDate]);
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;
