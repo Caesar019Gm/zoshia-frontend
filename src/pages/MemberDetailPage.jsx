@@ -490,41 +490,49 @@ export default function MemberDetailPage() {
   <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
     <h3 style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 700 }}>Asignar nueva membresía</h3>
 
-    {activeMembership ? (
-      <div style={{ padding: "12px 14px", borderRadius: 10, background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.2)" }}>
-        <p style={{ margin: 0, fontSize: 13, color: "#86efac" }}>
-          ✅ Membresía activa hasta <strong>{formatDate(activeMembership.endDate)}</strong>. 
-          Puedes renovar cuando esté por vencer.
-        </p>
-      </div>
-    ) : (
-      <>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-            Plan
-            <select value={assignForm.planId} onChange={e => setAssignForm(p => ({ ...p, planId: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
-              <option value="">Selecciona un plan…</option>
-              {activePlans.map(p => (
-                <option key={p.id} value={p.id}>{p.name} — ${(p.priceCents / 100).toFixed(2)}</option>
-              ))}
-            </select>
-          </label>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-            Fecha de inicio
-            <input type="date" value={assignForm.startDate} onChange={e => setAssignForm(p => ({ ...p, startDate: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
-          </label>
-        </div>
-        <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-          <button className="primary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignMembership}>
-            {assignLoading ? "Asignando…" : "Asignar"}
-          </button>
-          <button className="secondary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignAndCharge}>
-            {assignLoading ? "Creando…" : "Asignar y cobrar"}
-          </button>
-        </div>
-        {assignError && <p style={{ color: "#fecaca", fontSize: 13, marginTop: 8 }}>{assignError}</p>}
-      </>
-    )}
+    {activeMembership && (
+  <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
+    <p style={{ margin: 0, fontSize: 13, color: "#93c5fd" }}>
+      📅 Hay una membresía activa hasta <strong>{formatDate(activeMembership.endDate)}</strong>. 
+      Puedes programar la siguiente renovación.
+    </p>
+  </div>
+)}
+
+{/* Form siempre visible */}
+<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+  <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+    Plan
+    <select value={assignForm.planId} onChange={e => setAssignForm(p => ({ ...p, planId: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+      <option value="">Selecciona un plan…</option>
+      {activePlans.map(p => (
+        <option key={p.id} value={p.id}>{p.name} — ${(p.priceCents / 100).toFixed(2)}</option>
+      ))}
+    </select>
+  </label>
+  <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+    Fecha de inicio
+    <input 
+      type="date" 
+      value={assignForm.startDate} 
+      onChange={e => setAssignForm(p => ({ ...p, startDate: e.target.value }))} 
+      style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}
+      // Sugiere el día siguiente al vencimiento
+      min={activeMembership?.endDate 
+        ? new Date(new Date(activeMembership.endDate).getTime() + 86400000).toISOString().split('T')[0]
+        : undefined}
+    />
+  </label>
+</div>
+<div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+  <button className="primary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignMembership}>
+    {assignLoading ? "Asignando…" : activeMembership ? "Programar renovación" : "Asignar"}
+  </button>
+  <button className="secondary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignAndCharge}>
+    {assignLoading ? "Creando…" : "Asignar y cobrar"}
+  </button>
+</div>
+{assignError && <p style={{ color: "#fecaca", fontSize: 13, marginTop: 8 }}>{assignError}</p>}
   </div>
       )}
       </div> 
