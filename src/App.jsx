@@ -88,9 +88,6 @@ function App() {
           <Route path="/new-sale" element={<NewSalePage />} />
         </Route>
 
-        {localStorage.getItem("kiosk_mode") === "1" && (
-          <Route path="*" element={<Navigate to="/kiosk" replace />} />
-        )}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Suspense>

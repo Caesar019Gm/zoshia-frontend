@@ -197,119 +197,168 @@ export default function KioskPage() {
     }, 1000);
   }, [resetStatus]);
 
-  const sendScan = useCallback(async (token) => {
-    const value = String(token || "").trim();
-    if (!value) return;
-    if (sendingRef.current) return;
-    sendingRef.current = true;
-    if (mountedRef.current) { setSending(true); setStatus(null); }
+  // Agregar esta función dentro del componente KioskPage, antes de sendScan
+const refreshKioskToken = useCallback(async () => {
+  const refreshToken = localStorage.getItem("kiosk_refresh_token");
+  if (!refreshToken) return false;
 
-    const now = Date.now();
-    if (value === lastTokenRef.current && now - lastTsRef.current < 2000) {
-      sendingRef.current = false;
-      if (mountedRef.current) setSending(false);
-      return;
+  try {
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:4000"}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+
+    if (!res.ok) return false;
+
+    const data = await res.json();
+    if (!data.token) return false;
+
+    localStorage.setItem("kiosk_token", data.token);
+    if (data.refreshToken) {
+      localStorage.setItem("kiosk_refresh_token", data.refreshToken);
     }
-    lastTokenRef.current = value;
-    lastTsRef.current = now;
 
+    return true;
+  } catch {
+    return false;
+  }
+}, []);
+
+  const sendScan = useCallback(async (token) => {
+  const value = String(token || "").trim();
+  if (!value) return;
+  if (sendingRef.current) return;
+  sendingRef.current = true;
+  if (mountedRef.current) { setSending(true); setStatus(null); }
+
+  const now = Date.now();
+  if (value === lastTokenRef.current && now - lastTsRef.current < 2000) {
+    sendingRef.current = false;
+    if (mountedRef.current) setSending(false);
+    return;
+  }
+  lastTokenRef.current = value;
+  lastTsRef.current = now;
+
+  const doRequest = () => apiClient.post(
+    "/checkin",
+    { qrToken: value, mode: "auto" },
+    { headers: { Authorization: `Bearer ${localStorage.getItem("kiosk_token")}` } }
+  );
+
+  try {
+    let res;
     try {
-      const res = await apiClient.post("/checkin",
-        { qrToken: value, mode: "auto" },
-        { headers: { Authorization: `Bearer ${localStorage.getItem("kiosk_token")}` }}
-      );
-      const data = res.data;
-
-      const daysLeft = data?.daysLeft != null ? Number(data.daysLeft) : null;
-      const expiringSoon = daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft >= 0 && daysLeft <= 3;
-      const type = expiringSoon ? "warning" : "ok";
-
-      setStatusAuto({
-        type,
-        title: data.type === "exit"
-          ? "✅ SALIDA REGISTRADA"
-          : expiringSoon
-          ? "⚠️ ACCESO PERMITIDO — MEMBRESÍA POR VENCER"
-          : "✅ ENTRADA REGISTRADA",
-        member: data.member || null,
-        daysLeft,
-        endDate: data.membershipEndDate,
-        membership: data.membership,
-      });
-
-      beep({ times: 1, frequency: type === "ok" ? 880 : 740 });
-
-    } catch (err) {
-      const code = err?.response?.data?.error;
-
-      // ─── Fallback a staff checkin ──────────────────────────────
-      if (code === "member_not_found_or_inactive") {
-        try {
-          const staffRes = await apiClient.post("/staff/checkin",
-            { qrToken: value },
-            { headers: { Authorization: `Bearer ${localStorage.getItem("kiosk_token")}` }}
-          );
-          const staffType = staffRes.data?.type;
+      res = await doRequest();
+    } catch (firstErr) {
+      // ✅ Si expiró el token, intentar refresh y reintentar
+      if (firstErr?.response?.status === 401) {
+        const refreshed = await refreshKioskToken();
+        if (!refreshed) {
           setStatusAuto({
-            type: "ok",
-            title: staffType === "exit" ? "✅ STAFF — SALIDA REGISTRADA" : "✅ STAFF — ENTRADA REGISTRADA",
-            member: null,
+            type: "error",
+            title: "❌ SESIÓN EXPIRADA",
+            extraMsg: "Recarga la página y vuelve a activar el kiosco.",
           });
-          beep({ times: 1, frequency: 880 });
-          return;
-        } catch (staffErr) {
-          const staffCode = staffErr?.response?.data?.error;
-
-          if (staffCode === "too_soon_for_exit") {
-            const mins = staffErr?.response?.data?.minutesSinceEntry;
-            setStatusAuto({
-              type: "info",
-              title: "✅ ENTRADA YA REGISTRADA",
-              member: null,
-              extraMsg: `Espera 5 minutos para registrar salida${mins ? ` (llevas ${mins} min)` : ""}.`,
-            });
-            beep({ times: 1, frequency: 520 });
-          } else if (staffCode === "already_checked_in_today") {
-            setStatusAuto({ type: "info", title: "ℹ️ STAFF YA REGISTRADO HOY", member: null });
-            beep({ times: 1, frequency: 520 });
-          } else {
-            setStatusAuto({ type: "error", title: "❌ STAFF NO VÁLIDO", member: null });
-            beep({ times: 1, frequency: 220, duration: 0.14 });
-          }
+          beep({ times: 2, frequency: 220, duration: 0.14 });
           return;
         }
+        // Reintento con nuevo token
+        res = await doRequest();
+      } else {
+        throw firstErr; // cualquier otro error sigue al catch externo
       }
+    }
 
-      // ─── too_soon_for_exit de miembro ──────────────────────────
-      if (code === "too_soon_for_exit") {
-        const secs = err?.response?.data?.secondsSinceEntry || "";
-        const mins = err?.response?.data?.minMinutes || 2;
+    const data = res.data;
+    const daysLeft = data?.daysLeft != null ? Number(data.daysLeft) : null;
+    const expiringSoon = daysLeft !== null && !Number.isNaN(daysLeft) && daysLeft >= 0 && daysLeft <= 3;
+    const type = expiringSoon ? "warning" : "ok";
+
+    setStatusAuto({
+      type,
+      title: data.type === "exit"
+        ? "✅ SALIDA REGISTRADA"
+        : expiringSoon
+        ? "⚠️ ACCESO PERMITIDO — MEMBRESÍA POR VENCER"
+        : "✅ ENTRADA REGISTRADA",
+      member: data.member || null,
+      daysLeft,
+      endDate: data.membershipEndDate,
+      membership: data.membership,
+    });
+
+    beep({ times: 1, frequency: type === "ok" ? 880 : 740 });
+
+  } catch (err) {
+    const code = err?.response?.data?.error;
+
+    // ─── Fallback a staff checkin ──────────────────────────────
+    if (code === "member_not_found_or_inactive") {
+      try {
+        const staffRes = await apiClient.post("/staff/checkin",
+          { qrToken: value },
+          { headers: { Authorization: `Bearer ${localStorage.getItem("kiosk_token")}` }}
+        );
+        const staffType = staffRes.data?.type;
         setStatusAuto({
-          type: "info",
-          title: "✅ ENTRADA YA REGISTRADA",
+          type: "ok",
+          title: staffType === "exit" ? "✅ STAFF — SALIDA REGISTRADA" : "✅ STAFF — ENTRADA REGISTRADA",
           member: null,
-          extraMsg: `Espera ${mins} min para registrar salida${secs ? ` (entraste hace ${secs}s)` : ""}.`,
         });
-        beep({ times: 1, frequency: 520 });
+        beep({ times: 1, frequency: 880 });
+        return;
+      } catch (staffErr) {
+        const staffCode = staffErr?.response?.data?.error;
+        if (staffCode === "too_soon_for_exit") {
+          const mins = staffErr?.response?.data?.minutesSinceEntry;
+          setStatusAuto({
+            type: "info",
+            title: "✅ ENTRADA YA REGISTRADA",
+            member: null,
+            extraMsg: `Espera 5 minutos para registrar salida${mins ? ` (llevas ${mins} min)` : ""}.`,
+          });
+          beep({ times: 1, frequency: 520 });
+        } else if (staffCode === "already_checked_in_today") {
+          setStatusAuto({ type: "info", title: "ℹ️ STAFF YA REGISTRADO HOY", member: null });
+          beep({ times: 1, frequency: 520 });
+        } else {
+          setStatusAuto({ type: "error", title: "❌ STAFF NO VÁLIDO", member: null });
+          beep({ times: 1, frequency: 220, duration: 0.14 });
+        }
         return;
       }
-
-      // ─── Resto de errores ──────────────────────────────────────
-      const errorMap = {
-        already_checked_in_today: { title: "ℹ️ YA REGISTRADO HOY", type: "info" },
-        already_checked_out_today: { title: "ℹ️ SALIDA YA REGISTRADA", type: "info" },
-        no_active_membership: { title: "❌ SIN MEMBRESÍA ACTIVA", type: "error" },
-        no_remaining_sessions: { title: "❌ SIN SESIONES", type: "error" },
-      };
-      const errData = errorMap[code] || { title: "❌ ERROR", type: "error" };
-      setStatusAuto({ ...errData, member: null });
-      beep({ times: 1, frequency: errData.type === "error" ? 220 : 520, duration: 0.14 });
-
-    } finally {
-      sendingRef.current = false;
-      if (mountedRef.current) setSending(false);
     }
-  }, [setStatusAuto]);
+
+    if (code === "too_soon_for_exit") {
+      const secs = err?.response?.data?.secondsSinceEntry || "";
+      const mins = err?.response?.data?.minMinutes || 2;
+      setStatusAuto({
+        type: "info",
+        title: "✅ ENTRADA YA REGISTRADA",
+        member: null,
+        extraMsg: `Espera ${mins} min para registrar salida${secs ? ` (entraste hace ${secs}s)` : ""}.`,
+      });
+      beep({ times: 1, frequency: 520 });
+      return;
+    }
+
+    const errorMap = {
+      already_checked_in_today: { title: "ℹ️ YA REGISTRADO HOY", type: "info" },
+      already_checked_out_today: { title: "ℹ️ SALIDA YA REGISTRADA", type: "info" },
+      no_active_membership: { title: "❌ SIN MEMBRESÍA ACTIVA", type: "error" },
+      no_remaining_sessions: { title: "❌ SIN SESIONES", type: "error" },
+    };
+    const errData = errorMap[code] || { title: "❌ ERROR", type: "error" };
+    setStatusAuto({ ...errData, member: null });
+    beep({ times: 1, frequency: errData.type === "error" ? 220 : 520, duration: 0.14 });
+
+  } finally {
+    sendingRef.current = false;
+    if (mountedRef.current) setSending(false);
+  }
+}, [setStatusAuto, refreshKioskToken]);
 
   const handleCameraScan = useCallback((results) => {
     if (!results?.length) return;
@@ -336,13 +385,15 @@ export default function KioskPage() {
           title="PIN para activar modo kiosco"
           onSuccess={() => {
             const currentToken = localStorage.getItem("token");
+            const currentRefresh = localStorage.getItem("refreshToken"); // ← nuevo
             if (currentToken) localStorage.setItem("kiosk_token", currentToken);
+            if (currentRefresh) localStorage.setItem("kiosk_refresh_token", currentRefresh); // ← nuevo
             localStorage.setItem("kiosk_mode", "1");
             localStorage.removeItem("token");
             localStorage.removeItem("user");
             localStorage.removeItem("refreshToken");
             setUnlocked(true);
-          }}
+            }}
           onCancel={() => navigate(-1)}
         />
       </div>
@@ -496,9 +547,10 @@ export default function KioskPage() {
           onSuccess={() => {
             localStorage.removeItem("kiosk_mode");
             localStorage.removeItem("kiosk_token");
+            localStorage.removeItem("kiosk_refresh_token"); // ← nuevo
             if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
             navigate("/login");
-          }}
+            }}
           onCancel={() => setShowExitPin(false)}
         />
       )}

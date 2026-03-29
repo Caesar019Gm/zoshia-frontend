@@ -1,13 +1,12 @@
 // src/components/WhatsAppButton.jsx
 import React, { useState } from "react";
+import { WHATSAPP_NUMBER, WHATSAPP_SUPPORT_MESSAGE } from "../config/constants";
 
-const WHATSAPP_NUMBER = "527111128053"; // ✅ +52 711 112 8053
-const WHATSAPP_MESSAGE = "Hola, necesito ayuda con Zoshia Tech.";
 
 export default function WhatsAppButton() {
   const [hovered, setHovered] = useState(false);
 
-  const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
+  const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_SUPPORT_MESSAGE)}`;
 
   return (
     <a

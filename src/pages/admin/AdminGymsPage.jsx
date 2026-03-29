@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import adminClient from "../../api/adminClient";
 import toast from 'react-hot-toast';
+import { WHATSAPP_NUMBER } from "../../config/constants";
 
 
 function formatDate(iso) {
@@ -251,7 +252,7 @@ const handleActivate = async (e) => {
         <div style={{ display: "flex", gap: 8 }}>
           <a
           
-            href={`https://wa.me/527111128053?text=${encodeURIComponent(`Hola, vi que te registraste en Zoshia Tech para "${g.name}". ¿Tienes 5 minutos?`)}`}
+            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hola, vi que te registraste en Zoshia Tech para "${g.name}". ¿Tienes 5 minutos?`)}`}
             target="_blank"
             rel="noopener noreferrer"
             style={{ padding: "8px 14px", borderRadius: 12, background: "#25d366", color: "white", fontWeight: 700, fontSize: 13, textDecoration: "none" }}

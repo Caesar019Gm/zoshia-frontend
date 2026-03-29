@@ -4,6 +4,8 @@ import { useNavigate, Link } from "react-router-dom";
 import apiClient from "../api/client";
 import logo from "../assets/zoshia-logo.png";
 import GoogleAuthButton from "../components/GoogleAuthButton";
+import { WHATSAPP_NUMBER } from "../config/constants";
+
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -107,11 +109,8 @@ setPendingGymName(form.gymName.trim());
         gymName: gymNameGoogle.trim(),
       });
 
-      if (res.data.pending) {
       setPendingApproval(true);
-      setPendingGymName(res.data.gymName);
-      return;
-    }
+setPendingGymName(res.data.gymName);
     } catch (err) {
       const code = err?.response?.data?.error;
       if (code === "email_already_exists") {
@@ -164,7 +163,7 @@ setPendingGymName(form.gymName.trim());
       </p>
     </div>
     
-      <a href={`https://wa.me/527111128053?text=${encodeURIComponent(`Hola, acabo de registrar mi gym "${pendingGymName}" en Zoshia Tech y quisiera activar mi prueba gratuita.`)}`}
+      <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Hola, acabo de registrar mi gym "${pendingGymName}" en Zoshia Tech y quisiera activar mi prueba gratuita.`)}`}
       target="_blank"
       rel="noopener noreferrer"
       style={{

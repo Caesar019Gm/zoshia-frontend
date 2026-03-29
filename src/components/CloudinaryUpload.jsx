@@ -1,8 +1,8 @@
 // src/components/CloudinaryUpload.jsx
 import React, { useState, useRef } from "react";
 
-const CLOUD_NAME = "di2oamdax";
-const UPLOAD_PRESET = "gym_members";
+const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
+const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
 
 export default function CloudinaryUpload({ onUpload, currentPhotoUrl }) {
   const [uploading, setUploading] = useState(false);
