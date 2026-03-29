@@ -35,11 +35,6 @@ function computeAge(birthDateIso) {
   return age >= 0 && age < 140 ? age : null;
 }
 
-function genderLabel(g) {
-  const map = { male: "Hombre", female: "Mujer", non_binary: "No binario", prefer_not_to_say: "Prefiere no decir" };
-  return map[g] || "—";
-}
-
 function getInitials(name) {
   if (!name) return "?";
   return name.trim().split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
@@ -66,7 +61,6 @@ function normalizeHistory(data) {
   return { member, memberships, checkins, sales };
 }
 
-// ─── Estilos de tabla ────────────────────────────────────────────
 const thStyle = {
   textAlign: "left", fontWeight: 700, fontSize: 11, letterSpacing: "0.06em",
   padding: "10px 14px", borderBottom: "1px solid rgba(255,255,255,0.06)",
@@ -99,7 +93,6 @@ export default function MemberDetailPage() {
   const [assignError, setAssignError] = useState(null);
 
   const activePlans = useMemo(() => plans.filter((p) => p.isActive !== false), [plans]);
-
   const [editForm, setEditForm] = useState({ fullName: "", phone: "", email: "", birthDate: "", gender: "" });
   const [assignForm, setAssignForm] = useState({ planId: "", startDate: "" });
 
@@ -152,14 +145,14 @@ export default function MemberDetailPage() {
       .then(res => setGymPlan(res.data?.plan || null))
       .catch(() => setGymPlan(null));
   }, []);
-  
+
   useEffect(() => {
-  if (activeMembership?.endDate) {
-    const next = new Date(new Date(activeMembership.endDate).getTime() + 86400000)
-      .toISOString().split('T')[0];
-    setAssignForm(p => ({ ...p, startDate: next }));
-  }
-}, [activeMembership?.endDate]);
+    if (activeMembership?.endDate) {
+      const next = new Date(new Date(activeMembership.endDate).getTime() + 86400000)
+        .toISOString().split('T')[0];
+      setAssignForm(p => ({ ...p, startDate: next }));
+    }
+  }, [activeMembership?.endDate]);
 
   const handleEditChange = (e) => {
     const { name, value } = e.target;
@@ -283,15 +276,19 @@ export default function MemberDetailPage() {
         <button className="secondary-btn" onClick={() => navigate(-1)}>← Volver</button>
       </div>
 
-      {/* Layout 2 columnas */}
-      <div className="member-detail-grid" style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 20, alignItems: "start" }}>
+      {/* ─── Layout responsive: 1 col en móvil, 2 col en desktop ─── */}
+      <div className="member-detail-grid" style={{
+        display: "grid",
+        gridTemplateColumns: "280px 1fr",
+        gap: 20,
+        alignItems: "start",
+      }}>
 
         {/* ─── COLUMNA IZQUIERDA ─── */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
 
           {/* Card perfil */}
           <div className="card" style={{ textAlign: "center" }}>
-            {/* Foto / avatar */}
             <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
               {gymPlan === "premium" ? (
                 <CloudinaryUpload currentPhotoUrl={member.photoUrl} onUpload={handlePhotoUpload} />
@@ -317,7 +314,6 @@ export default function MemberDetailPage() {
 
             <div style={{ fontSize: 18, fontWeight: 800, color: "#f9fafb", marginBottom: 4 }}>{member.fullName}</div>
 
-            {/* Badge estado */}
             <span style={{
               display: "inline-block", padding: "4px 14px", borderRadius: 999,
               fontSize: 12, fontWeight: 700,
@@ -328,14 +324,11 @@ export default function MemberDetailPage() {
               {effectiveStatus === "active" ? "✓ Activo" : "Sin membresía"}
             </span>
 
-            {/* Membresía activa */}
             {activeMembership && (
               <div style={{ marginTop: 16, padding: "10px 12px", borderRadius: 10, background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.2)", textAlign: "left" }}>
                 <div style={{ fontSize: 11, color: "#6b7280", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Membresía activa</div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "#e5e7eb" }}>{activeMembership.planName}</div>
-                <div style={{ fontSize: 12, color: "#86efac", marginTop: 2 }}>
-                  Vence {formatDate(activeMembership.endDate)}
-                </div>
+                <div style={{ fontSize: 12, color: "#86efac", marginTop: 2 }}>Vence {formatDate(activeMembership.endDate)}</div>
               </div>
             )}
 
@@ -346,11 +339,8 @@ export default function MemberDetailPage() {
                   <div style={{ fontSize: 11, color: "#fde68a", marginBottom: 6 }}>
                     ⚠️ Vence en {daysLeft} día{daysLeft !== 1 ? "s" : ""}
                   </div>
-                  <button
-                    className="primary-btn"
-                    style={{ width: "100%", fontSize: 12, padding: "8px" }}
-                    onClick={() => { setActiveTab("datos"); }}
-                  >
+                  <button className="primary-btn" style={{ width: "100%", fontSize: 12, padding: "8px" }}
+                    onClick={() => setActiveTab("datos")}>
                     🔄 Renovar membresía
                   </button>
                 </div>
@@ -358,21 +348,19 @@ export default function MemberDetailPage() {
               return null;
             })()}
 
-            {/* Visitas del mes */}
-          {checkins.length > 0 && (
-            <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", padding: "10px 12px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
-              <span style={{ fontSize: 12, color: "#6b7280" }}>📊 Visitas este mes</span>
-              <span style={{ fontSize: 13, fontWeight: 800, color: "#93c5fd" }}>
-                {checkins.filter(c => {
-                  const d = new Date(c.checkedAt);
-                  const now = new Date();
-                  return c.type === "entry" && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                }).length}
-              </span>
-            </div>
-          )}
+            {checkins.length > 0 && (
+              <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", padding: "10px 12px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
+                <span style={{ fontSize: 12, color: "#6b7280" }}>📊 Visitas este mes</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#93c5fd" }}>
+                  {checkins.filter(c => {
+                    const d = new Date(c.checkedAt);
+                    const now = new Date();
+                    return c.type === "entry" && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                  }).length}
+                </span>
+              </div>
+            )}
 
-            {/* Info rápida */}
             <div style={{ marginTop: 16, textAlign: "left", display: "flex", flexDirection: "column", gap: 8 }}>
               {member.phone && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
@@ -415,18 +403,11 @@ export default function MemberDetailPage() {
                 />
               </div>
               <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-                <button
-                  className="secondary-btn"
-                  style={{ fontSize: 12, padding: "6px 12px" }}
-                  onClick={handleDownloadQR}
-                >
+                <button className="secondary-btn" style={{ fontSize: 12, padding: "6px 12px" }} onClick={handleDownloadQR}>
                   ⬇ Descargar
                 </button>
-                <button
-                  className="secondary-btn"
-                  style={{ fontSize: 12, padding: "6px 12px" }}
-                  onClick={() => { navigator.clipboard.writeText(member.qrToken); toast.success("QR copiado"); }}
-                >
+                <button className="secondary-btn" style={{ fontSize: 12, padding: "6px 12px" }}
+                  onClick={() => { navigator.clipboard.writeText(member.qrToken); toast.success("QR copiado"); }}>
                   📋 Copiar
                 </button>
               </div>
@@ -435,23 +416,24 @@ export default function MemberDetailPage() {
         </div>
 
         {/* ─── COLUMNA DERECHA ─── */}
-        <div>
-          {/* Tabs */}
-          <div style={{ display: "flex", gap: 4, marginBottom: 16, background: "rgba(15,23,42,0.6)", padding: 4, borderRadius: 12, border: "1px solid rgba(148,163,184,0.12)" }}>
+        <div style={{ minWidth: 0 }}>
+          {/* Tabs — scroll horizontal en móvil */}
+          <div style={{
+            display: "flex", gap: 4, marginBottom: 16,
+            background: "rgba(15,23,42,0.6)", padding: 4,
+            borderRadius: 12, border: "1px solid rgba(148,163,184,0.12)",
+            overflowX: "auto", WebkitOverflowScrolling: "touch",
+          }}>
             {TABS.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 style={{
-                  flex: 1, padding: "8px 12px", borderRadius: 8, border: "none",
+                  flex: "0 0 auto", padding: "8px 14px", borderRadius: 8, border: "none",
                   background: activeTab === tab.id ? "rgba(34,197,94,0.15)" : "transparent",
                   color: activeTab === tab.id ? "#86efac" : "#6b7280",
                   fontWeight: activeTab === tab.id ? 700 : 500,
-                  fontSize: 13, cursor: "pointer",
-                  transition: "all 0.15s ease",
-                  outline: "none",
-                }}
-              >
+                  fontSize: 13, cursor: "pointer", whiteSpace: "nowrap",
+                  transition: "all 0.15s ease", outline: "none",
+                }}>
                 {tab.label}
               </button>
             ))}
@@ -461,26 +443,33 @@ export default function MemberDetailPage() {
           {activeTab === "datos" && (
             <div className="card">
               <h2 style={{ margin: "0 0 20px" }}>Editar datos</h2>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase", gridColumn: "span 2" }}>
+              {/* 1 columna en móvil, 2 en desktop */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase", gridColumn: "1 / -1" }}>
                   Nombre completo
-                  <input name="fullName" value={editForm.fullName} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                  <input name="fullName" value={editForm.fullName} onChange={handleEditChange}
+                    style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
                 </label>
                 <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
                   Teléfono
-                  <input name="phone" value={editForm.phone} onChange={handleEditChange} inputMode="numeric" maxLength={10} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                  <input name="phone" value={editForm.phone} onChange={handleEditChange}
+                    inputMode="numeric" maxLength={10}
+                    style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
                 </label>
                 <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
                   Email
-                  <input name="email" type="email" value={editForm.email} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                  <input name="email" type="email" value={editForm.email} onChange={handleEditChange}
+                    style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
                 </label>
                 <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
                   Fecha de nacimiento
-                  <input name="birthDate" type="date" value={editForm.birthDate} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
+                  <input name="birthDate" type="date" value={editForm.birthDate} onChange={handleEditChange}
+                    style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }} />
                 </label>
                 <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
                   Género
-                  <select name="gender" value={editForm.gender || ""} onChange={handleEditChange} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+                  <select name="gender" value={editForm.gender || ""} onChange={handleEditChange}
+                    style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
                     <option value="">—</option>
                     <option value="male">Hombre</option>
                     <option value="female">Mujer</option>
@@ -489,62 +478,63 @@ export default function MemberDetailPage() {
                   </select>
                 </label>
               </div>
+
               <button className="primary-btn" style={{ marginTop: 20 }} onClick={handleSaveMember} disabled={saving}>
                 {saving ? "Guardando…" : "Guardar cambios"}
               </button>
 
               {/* Asignar membresía */}
               {activePlans.length > 0 && (
-  <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-    <h3 style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 700 }}>Asignar nueva membresía</h3>
+                <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                  <h3 style={{ margin: "0 0 14px", fontSize: 14, fontWeight: 700 }}>Asignar nueva membresía</h3>
 
-    {activeMembership && (
-  <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
-    <p style={{ margin: 0, fontSize: 13, color: "#93c5fd" }}>
-      📅 Hay una membresía activa hasta <strong>{formatDate(activeMembership.endDate)}</strong>. 
-      Puedes programar la siguiente renovación.
-    </p>
-  </div>
-)}
+                  {activeMembership && (
+                    <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: 10, background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.2)" }}>
+                      <p style={{ margin: 0, fontSize: 13, color: "#93c5fd" }}>
+                        📅 Membresía activa hasta <strong>{formatDate(activeMembership.endDate)}</strong>. Puedes programar la siguiente renovación.
+                      </p>
+                    </div>
+                  )}
 
-{/* Form siempre visible */}
-<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-  <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-    Plan
-    <select value={assignForm.planId} onChange={e => setAssignForm(p => ({ ...p, planId: e.target.value }))} style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
-      <option value="">Selecciona un plan…</option>
-      {activePlans.map(p => (
-        <option key={p.id} value={p.id}>{p.name} — ${(p.priceCents / 100).toFixed(2)}</option>
-      ))}
-    </select>
-  </label>
-  <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
-    Fecha de inicio
-    <input 
-      type="date" 
-      value={assignForm.startDate} 
-      onChange={e => setAssignForm(p => ({ ...p, startDate: e.target.value }))} 
-      style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}
-      // Sugiere el día siguiente al vencimiento
-      min={activeMembership?.endDate 
-        ? new Date(new Date(activeMembership.endDate).getTime() + 86400000).toISOString().split('T')[0]
-        : undefined}
-    />
-  </label>
-</div>
-<div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-  <button className="primary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignMembership}>
-    {assignLoading ? "Asignando…" : activeMembership ? "Programar renovación" : "Asignar"}
-  </button>
-  <button className="secondary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignAndCharge}>
-    {assignLoading ? "Creando…" : "Asignar y cobrar"}
-  </button>
-</div>
-{assignError && <p style={{ color: "#fecaca", fontSize: 13, marginTop: 8 }}>{assignError}</p>}
-  </div>
-      )}
-      </div> 
-      )}          {/* cierra el if activeTab === "datos" */}
+                  {/* 1 columna en móvil, 2 en desktop */}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                      Plan
+                      <select value={assignForm.planId} onChange={e => setAssignForm(p => ({ ...p, planId: e.target.value }))}
+                        style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}>
+                        <option value="">Selecciona un plan…</option>
+                        {activePlans.map(p => (
+                          <option key={p.id} value={p.id}>{p.name} — ${(p.priceCents / 100).toFixed(2)}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: "#9ca3af", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                      Fecha de inicio
+                      <input type="date" value={assignForm.startDate}
+                        onChange={e => setAssignForm(p => ({ ...p, startDate: e.target.value }))}
+                        style={{ marginTop: 6, display: "block", width: "100%", boxSizing: "border-box" }}
+                        min={activeMembership?.endDate
+                          ? new Date(new Date(activeMembership.endDate).getTime() + 86400000).toISOString().split('T')[0]
+                          : undefined}
+                      />
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+                    <button className="primary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignMembership}>
+                      {assignLoading ? "Asignando…" : activeMembership ? "Programar renovación" : "Asignar"}
+                    </button>
+                    <button className="secondary-btn" disabled={assignLoading || !assignForm.planId} onClick={handleAssignAndCharge}>
+                      {assignLoading ? "Creando…" : "Asignar y cobrar"}
+                    </button>
+                  </div>
+
+                  {assignError && <p style={{ color: "#fecaca", fontSize: 13, marginTop: 8 }}>{assignError}</p>}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Tab: Membresías */}
           {activeTab === "membresias" && (
             <div className="card">
@@ -580,9 +570,7 @@ export default function MemberDetailPage() {
                             </span>
                           </td>
                           <td style={tdStyle}>
-                            <button
-                              className="secondary-btn"
-                              style={{ fontSize: 12, padding: "4px 10px" }}
+                            <button className="secondary-btn" style={{ fontSize: 12, padding: "4px 10px" }}
                               disabled={m.status === "expired" || m.hasPayment}
                               onClick={() => {
                                 if (m.hasPayment || m.status === "expired") return;
@@ -593,8 +581,7 @@ export default function MemberDetailPage() {
                                 params.set("memberName", member.fullName || "");
                                 params.set("planName", m.planName || "");
                                 navigate(`/new-sale?${params.toString()}`);
-                              }}
-                            >
+                              }}>
                               {m.hasPayment ? "Pagado" : "Cobrar"}
                             </button>
                           </td>
