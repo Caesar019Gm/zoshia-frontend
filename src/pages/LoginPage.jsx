@@ -59,8 +59,9 @@ export default function LoginPage() {
         accessToken: tokenResponse.access_token,
       });
 
-      const { token, user } = res.data;
+      const { token, refreshToken, user } = res.data;
       localStorage.setItem("token", token);
+      localStorage.setItem("refreshToken", refreshToken);
       localStorage.setItem("user", JSON.stringify(user));
 
       if (user.role === "staff") navigate("/scan-checkin");

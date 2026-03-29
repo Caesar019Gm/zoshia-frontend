@@ -10,6 +10,7 @@ import "./App.css";
 
 // ─── Lazy imports ────────────────────────────────────────────────
 const LoginPage = lazy(() => import("./pages/LoginPage"));
+const KioskPage = lazy(() => import("./pages/KioskPage"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const MembersPage = lazy(() => import("./pages/MembersPage"));
 const MemberDetailPage = lazy(() => import("./pages/MemberDetailPage"));
@@ -29,7 +30,7 @@ const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const StaffQRPage = lazy(() => import("./pages/StaffQRPage"));
-const StaffAttendancePage = lazy(() => import("./pages/StaffAttendancePage"));
+// StaffAttendancePage ← ya no se necesita, vive dentro de StaffUsersPage
 const AdminLoginPage = lazy(() => import("./pages/admin/AdminLoginPage"));
 const AdminDashboardPage = lazy(() => import("./pages/admin/AdminDashboardPage"));
 const AdminGymsPage = lazy(() => import("./pages/admin/AdminGymsPage"));
@@ -47,10 +48,12 @@ const PageLoader = () => (
   </div>
 );
 
+
 function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
+        <Route path="/kiosk" element={<KioskPage />} />
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -66,14 +69,14 @@ function App() {
         </Route>
 
         <Route element={<ProtectedRoute roles={["owner"]}><Layout /></ProtectedRoute>}>
-          <Route path="/staff-attendance" element={<StaffAttendancePage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/plans" element={<PlansPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/staff" element={<StaffUsersPage />} />
-          <Route path="/my-gym" element={<GymSettingsPage />} />
-          <Route path="/billing-success" element={<BillingSuccessPage />} />
-        </Route>
+  {/* /staff-attendance ← ya no existe, la asistencia está dentro de /staff */}
+  <Route path="/dashboard" element={<DashboardPage />} />
+  <Route path="/plans" element={<PlansPage />} />
+  <Route path="/reports" element={<ReportsPage />} />
+  <Route path="/staff" element={<StaffUsersPage />} />
+  <Route path="/my-gym" element={<GymSettingsPage />} />
+  <Route path="/billing-success" element={<BillingSuccessPage />} />
+</Route>
 
         <Route element={<ProtectedRoute roles={["owner", "staff"]}><Layout /></ProtectedRoute>}>
           <Route path="/my-qr" element={<StaffQRPage />} />
@@ -85,6 +88,9 @@ function App() {
           <Route path="/new-sale" element={<NewSalePage />} />
         </Route>
 
+        {localStorage.getItem("kiosk_mode") === "1" && (
+          <Route path="*" element={<Navigate to="/kiosk" replace />} />
+        )}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Suspense>

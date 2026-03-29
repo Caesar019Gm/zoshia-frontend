@@ -256,14 +256,15 @@ useEffect(() => {
             setStatusAuto({ type: "error", title: "MIEMBRO NO VÁLIDO", message: "Miembro no encontrado o inactivo para este gimnasio." }, AUTO_ERR_MS);
             beep({ times: 1, frequency: 220, duration: 0.14 });
            } else if (code === "too_soon_for_exit") {
-          const secs = err?.response?.data?.secondsSinceEntry || "";
-          setStatusAuto({
-            type: "warning",
-            title: "ESPERA UN MOMENTO",
-            message: `Entrada hace ${secs}s — espera 2 min para registrar salida automática.`,
-          }, AUTO_WARN_MS);
-          beep({ times: 2, frequency: 740 });
-        } else {
+  const secs = err?.response?.data?.secondsSinceEntry || "";
+  const mins = err?.response?.data?.minMinutes || 2;
+  setStatusAuto({
+    type: "info",
+    title: "ENTRADA YA REGISTRADA",
+    message: `Espera ${mins} min para registrar salida${secs ? ` (entraste hace ${secs}s)` : ""}.`,
+  }, AUTO_WARN_MS);
+  beep({ times: 1, frequency: 520 });
+} else {
           setStatusAuto({ type: "error", title: "ERROR", message: "No se pudo registrar el evento desde el QR." }, AUTO_ERR_MS);
           beep({ times: 1, frequency: 220, duration: 0.14 });
         }
