@@ -156,7 +156,6 @@ function MemberModal({ onClose, onCreated }) {
     </div>
   );
 }
-
 function MembersPage() {
   const { user } = useAuth();
   const gymId = user?.gymId;
@@ -165,15 +164,25 @@ function MembersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const LIMIT = 25;
 
-  const fetchMembers = async () => {
+  const fetchMembers = async (p = 1, s = "") => {
     if (!gymId) return;
     try {
       setLoading(true);
       setError("");
-      const res = await api.get("/members");
-      setMembers(res.data);
+      const params = new URLSearchParams({ page: p, limit: LIMIT });
+      if (s) params.set("search", s);
+      const res = await api.get(`/members?${params.toString()}`);
+      setMembers(res.data.members);
+      setTotal(res.data.total);
+      setTotalPages(res.data.totalPages);
+      setPage(res.data.page);
     } catch (err) {
       setError("No se pudieron cargar los miembros.");
     } finally {
@@ -181,19 +190,26 @@ function MembersPage() {
     }
   };
 
-  useEffect(() => { fetchMembers(); }, [gymId]);
+  useEffect(() => { fetchMembers(1, search); }, [gymId]);
+
+  // Debounce del search
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(searchInput);
+      fetchMembers(1, searchInput);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   const handleCreated = (newMember) => {
     setMembers(prev => [newMember, ...prev]);
+    setTotal(t => t + 1);
   };
 
-  const filteredMembers = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return members;
-    return members.filter(m =>
-      ((m.fullName || "") + " " + (m.email || "") + " " + (m.phone || "")).toLowerCase().includes(term)
-    );
-  }, [members, search]);
+  const handlePageChange = (newPage) => {
+    fetchMembers(newPage, search);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const activeCount = members.filter(m => m.accessStatus === "active").length;
 
@@ -201,12 +217,11 @@ function MembersPage() {
     <div className="page-wrap">
       {showModal && <MemberModal onClose={() => setShowModal(false)} onCreated={handleCreated} />}
 
-      {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 className="page-title" style={{ textAlign: "left", margin: 0 }}>Miembros</h1>
           <p className="page-subtitle" style={{ textAlign: "left", marginTop: 4 }}>
-            {members.length} registrados · {activeCount} con membresía activa
+            {total} registrados · {activeCount} con membresía activa en esta página
           </p>
         </div>
         <button className="primary-btn" onClick={() => setShowModal(true)} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 18px" }}>
@@ -216,9 +231,7 @@ function MembersPage() {
 
       {error && <p className="error-text">{error}</p>}
 
-      {/* Tabla */}
       <div className="card">
-        {/* Buscador */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
           <h2 style={{ margin: 0 }}>Todos los miembros</h2>
           <div style={{ position: "relative", maxWidth: 280, width: "100%" }}>
@@ -226,8 +239,8 @@ function MembersPage() {
             <input
               type="text"
               placeholder="Buscar por nombre, email o teléfono..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
               style={{ width: "100%", paddingLeft: 36, boxSizing: "border-box" }}
             />
           </div>
@@ -235,84 +248,101 @@ function MembersPage() {
 
         {loading ? (
           <SkeletonTable rows={6} cols={5} />
-        ) : filteredMembers.length === 0 ? (
+        ) : members.length === 0 ? (
           <div style={{ textAlign: "center", padding: "40px 0", color: "#6b7280" }}>
             <div style={{ fontSize: 40, marginBottom: 12 }}>👥</div>
             <p style={{ margin: 0, fontWeight: 600, color: "#9ca3af" }}>
-              {search ? "No hay miembros que coincidan" : "Aún no hay miembros"}
+              {searchInput ? "No hay miembros que coincidan" : "Aún no hay miembros"}
             </p>
-            {!search && (
+            {!searchInput && (
               <button className="primary-btn" onClick={() => setShowModal(true)} style={{ marginTop: 16 }}>
                 + Agregar primer miembro
               </button>
             )}
           </div>
         ) : (
-          <div className="table-wrapper">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Miembro</th>
-                  <th>Teléfono</th>
-                  <th>Edad</th>
-                  <th>Membresía</th>
-                  <th>Estado</th>
-                  <th>Registro</th>
-                  <th style={{ width: 40 }}>QR</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredMembers.map((m, index) => (
-                  <tr key={m.id}>
-                    <td style={{ color: "#6b7280", fontSize: 12 }}>{index + 1}</td>
-                    <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        {m.photoUrl ? (
-                          <img src={m.photoUrl} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1px solid rgba(255,255,255,0.1)" }} />
-                        ) : (
-                          <div style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.25)", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#86efac", flexShrink: 0 }}>
-                            {getInitials(m.fullName)}
-                          </div>
-                        )}
-                        <span style={{ fontWeight: 600 }}>{m.fullName}</span>
-                      </div>
-                    </td>
-                    <td style={{ color: "#9ca3af" }}>{m.phone || "—"}</td>
-                    <td style={{ color: "#9ca3af" }}>{Number.isFinite(m.age) ? `${m.age} años` : "—"}</td>
-                    <td style={{ fontSize: 12, color: m.membershipEndDate ? "#86efac" : "#6b7280" }}>
-                      {m.membershipEndDate ? `Vence ${formatDate(m.membershipEndDate)}` : "Sin membresía"}
-                    </td>
-                    <td><StatusBadge m={m} /></td>
-                    <td style={{ color: "#6b7280", fontSize: 12 }}>{formatDate(m.createdAt)}</td>
-                    <td>
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(m.qrToken);
-                          toast.success("QR copiado");
-                        }}
-                        title={m.qrToken}
-                        style={{
-                          padding: "4px 8px", borderRadius: 6, fontSize: 11,
-                          background: "rgba(59,130,246,0.1)",
-                          border: "1px solid rgba(59,130,246,0.25)",
-                          color: "#93c5fd", cursor: "pointer", whiteSpace: "nowrap"
-                        }}
-                      >
-                        📋 QR
-                      </button>
-                    </td>
-                    <td>
-                      <Link to={`/members/${m.id}`} style={{ padding: "5px 12px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "#e5e7eb", fontSize: 12, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
-                        Ver detalle →
-                      </Link>
-                    </td>
+          <>
+            <div className="table-wrapper">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Miembro</th>
+                    <th>Teléfono</th>
+                    <th>Edad</th>
+                    <th>Membresía</th>
+                    <th>Estado</th>
+                    <th>Registro</th>
+                    <th style={{ width: 40 }}>QR</th>
+                    <th>Acciones</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {members.map((m, index) => (
+                    <tr key={m.id}>
+                      <td style={{ color: "#6b7280", fontSize: 12 }}>{(page - 1) * LIMIT + index + 1}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          {m.photoUrl ? (
+                            <img src={m.photoUrl} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1px solid rgba(255,255,255,0.1)" }} />
+                          ) : (
+                            <div style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.25)", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#86efac", flexShrink: 0 }}>
+                              {getInitials(m.fullName)}
+                            </div>
+                          )}
+                          <span style={{ fontWeight: 600 }}>{m.fullName}</span>
+                        </div>
+                      </td>
+                      <td style={{ color: "#9ca3af" }}>{m.phone || "—"}</td>
+                      <td style={{ color: "#9ca3af" }}>{Number.isFinite(m.age) ? `${m.age} años` : "—"}</td>
+                      <td style={{ fontSize: 12, color: m.membershipEndDate ? "#86efac" : "#6b7280" }}>
+                        {m.membershipEndDate ? `Vence ${formatDate(m.membershipEndDate)}` : "Sin membresía"}
+                      </td>
+                      <td><StatusBadge m={m} /></td>
+                      <td style={{ color: "#6b7280", fontSize: 12 }}>{formatDate(m.createdAt)}</td>
+                      <td>
+                        <button
+                          onClick={() => { navigator.clipboard.writeText(m.qrToken); toast.success("QR copiado"); }}
+                          title={m.qrToken}
+                          style={{ padding: "4px 8px", borderRadius: 6, fontSize: 11, background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.25)", color: "#93c5fd", cursor: "pointer", whiteSpace: "nowrap" }}
+                        >
+                          📋 QR
+                        </button>
+                      </td>
+                      <td>
+                        <Link to={`/members/${m.id}`} style={{ padding: "5px 12px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "#e5e7eb", fontSize: 12, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
+                          Ver detalle →
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Paginación */}
+            {totalPages > 1 && (
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12, marginTop: 20, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                <button
+                  onClick={() => handlePageChange(page - 1)}
+                  disabled={page <= 1}
+                  style={{ padding: "8px 16px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.06)", color: page <= 1 ? "#4b5563" : "#e5e7eb", cursor: page <= 1 ? "not-allowed" : "pointer", fontWeight: 600 }}
+                >
+                  ← Anterior
+                </button>
+                <span style={{ fontSize: 13, color: "#9ca3af" }}>
+                  Página {page} de {totalPages}
+                </span>
+                <button
+                  onClick={() => handlePageChange(page + 1)}
+                  disabled={page >= totalPages}
+                  style={{ padding: "8px 16px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.06)", color: page >= totalPages ? "#4b5563" : "#e5e7eb", cursor: page >= totalPages ? "not-allowed" : "pointer", fontWeight: 600 }}
+                >
+                  Siguiente →
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
