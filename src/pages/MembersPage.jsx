@@ -190,16 +190,18 @@ function MembersPage() {
     }
   };
 
-  useEffect(() => { fetchMembers(1, search); }, [gymId]);
+ // ✅ Reemplazar por estos dos
+useEffect(() => {
+  fetchMembers(1, "");
+}, [gymId]);
 
-  // Debounce del search
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(searchInput);
-      fetchMembers(1, searchInput);
-    }, 350);
-    return () => clearTimeout(t);
-  }, [searchInput]);
+useEffect(() => {
+  if (!gymId) return;
+  const t = setTimeout(() => {
+    fetchMembers(1, searchInput);
+  }, 350);
+  return () => clearTimeout(t);
+}, [searchInput, gymId]);
 
   const handleCreated = (newMember) => {
     setMembers(prev => [newMember, ...prev]);
